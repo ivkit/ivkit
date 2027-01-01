@@ -1,4 +1,4 @@
-namespace ivpkg.store
+namespace ivkit.store
 
 /// Typed error returned by `Store` operations.
 @derive(Eq, Show)
@@ -9,23 +9,23 @@ pub enum StoreError {
 
 /// Package catalog persistence boundary backed by `Store.Memory` in-memory or future durable adapters.
 pub shareable service Store {
-    fn upsert(entry: ivpkg.core.PackageEntry) fails { StoreError }
-    fn get(id: ivpkg.core.PackageId) -> ivpkg.core.PackageEntry fails { StoreError }
-    fn list() -> Vec<ivpkg.core.PackageEntry>
-    fn list_by_repo(repo_slug: str) -> Vec<ivpkg.core.PackageEntry>
-    fn search(query: str) -> Vec<ivpkg.core.PackageEntry>
+    fn upsert(entry: ivkit.core.PackageEntry) fails { StoreError }
+    fn get(id: ivkit.core.PackageId) -> ivkit.core.PackageEntry fails { StoreError }
+    fn list() -> Vec<ivkit.core.PackageEntry>
+    fn list_by_repo(repo_slug: str) -> Vec<ivkit.core.PackageEntry>
+    fn search(query: str) -> Vec<ivkit.core.PackageEntry>
     fn count() -> u64
 }
 
 /// Deterministic ordered catalog state backed by `std.BTreeMap`.
 pub struct MemoryState {
-    priv entries: std.BTreeMap<str, ivpkg.core.PackageEntry>
+    priv entries: std.BTreeMap<str, ivkit.core.PackageEntry>
 }
 
 /// Create an empty `MemoryState`.
 pub fn MemoryState.new() -> MemoryState {
     MemoryState {
-        entries: std.BTreeMap.new<str, ivpkg.core.PackageEntry>()
+        entries: std.BTreeMap.new<str, ivkit.core.PackageEntry>()
     }
 }
 
@@ -45,11 +45,11 @@ priv fn ascii_lower(input: str) -> str {
     }
 }
 
-priv fn entry_matches_query(entry: ivpkg.core.PackageEntry, needle: str) -> bool {
+priv fn entry_matches_query(entry: ivkit.core.PackageEntry, needle: str) -> bool {
     if needle.is_empty() {
         return true
     }
-    let key = ascii_lower(ivpkg.core.package_key(entry.id))
+    let key = ascii_lower(ivkit.core.package_key(entry.id))
     if key.contains(needle) {
         return true
     }
@@ -68,14 +68,14 @@ priv fn entry_matches_query(entry: ivpkg.core.PackageEntry, needle: str) -> bool
 }
 
 /// Return deterministic bootstrap seed entries for `ivkit` packages.
-pub fn seed_entries() -> Vec<ivpkg.core.PackageEntry> {
+pub fn seed_entries() -> Vec<ivkit.core.PackageEntry> {
     [
-        ivpkg.core.PackageEntry {
-            id: ivpkg.core.PackageId { owner: "ivkit", name: "claret" }
+        ivkit.core.PackageEntry {
+            id: ivkit.core.PackageId { owner: "ivkit", name: "claret" }
             version: "0.1.0"
             summary: "Native SurrealDB 4 toolkit for Blood: gRPC client, phantom-typed ORM, rollouts, and MCP server."
             repo_slug: "ivkit/claret"
-            source: ivpkg.core.GitSource {
+            source: ivkit.core.GitSource {
                 url: "https://github.com/ivkit/claret.git"
                 git_ref: "main"
                 path: .None
@@ -84,12 +84,12 @@ pub fn seed_entries() -> Vec<ivpkg.core.PackageEntry> {
             license: "MIT OR Apache-2.0"
             caps: []
         },
-        ivpkg.core.PackageEntry {
-            id: ivpkg.core.PackageId { owner: "ivkit", name: "flatline.state" }
+        ivkit.core.PackageEntry {
+            id: ivkit.core.PackageId { owner: "ivkit", name: "flatline.state" }
             version: "0.1.1"
             summary: "Pure deterministic state machines with exhaustive verification bridges."
             repo_slug: "ivkit/flatline"
-            source: ivpkg.core.GitSource {
+            source: ivkit.core.GitSource {
                 url: "https://github.com/ivkit/flatline.git"
                 git_ref: "v0.1.1"
                 path: .Some("packages/state")
@@ -98,12 +98,12 @@ pub fn seed_entries() -> Vec<ivpkg.core.PackageEntry> {
             license: "MIT OR Apache-2.0"
             caps: []
         },
-        ivpkg.core.PackageEntry {
-            id: ivpkg.core.PackageId { owner: "ivkit", name: "flatline.workflow" }
+        ivkit.core.PackageEntry {
+            id: ivkit.core.PackageId { owner: "ivkit", name: "flatline.workflow" }
             version: "0.1.1"
             summary: "Durable crash-resilient workflow execution and reconciliation kernel."
             repo_slug: "ivkit/flatline"
-            source: ivpkg.core.GitSource {
+            source: ivkit.core.GitSource {
                 url: "https://github.com/ivkit/flatline.git"
                 git_ref: "v0.1.1"
                 path: .Some("packages/workflow")
@@ -121,7 +121,7 @@ pub fn seed_memory_state() -> MemoryState {
     let entries = seed_entries()
     for i in 0..entries.len() {
         let .Some(entry) = entries.get_cloned(i) else { continue }
-        let key = ivpkg.core.package_key(entry.id)
+        let key = ivkit.core.package_key(entry.id)
         state.entries.insert(move key, move entry)
     }
     state
@@ -129,21 +129,21 @@ pub fn seed_memory_state() -> MemoryState {
 
 /// Deterministic in-memory `Store` layer backed by `std.BTreeMap`.
 pub layer Store.Memory(move handle: std.sync.Shared<std.sync.Mutex<MemoryState>>): Store {
-    fn upsert(entry: ivpkg.core.PackageEntry) fails { StoreError } {
-        ivpkg.core.validate_entry(entry) catch {
+    fn upsert(entry: ivkit.core.PackageEntry) fails { StoreError } {
+        ivkit.core.validate_entry(entry) catch {
             err => fail StoreError.InvalidEntry(std.text.show(err))
         }
-        let key = ivpkg.core.package_key(entry.id)
+        let key = ivkit.core.package_key(entry.id)
         std.sync.Shared.with_mutex(handle) { mut st =>
             st.entries.insert(move key, entry.clone())
         }
     }
 
-    fn get(id: ivpkg.core.PackageId) -> ivpkg.core.PackageEntry fails { StoreError } {
-        ivpkg.core.validate_package_id(id) catch {
+    fn get(id: ivkit.core.PackageId) -> ivkit.core.PackageEntry fails { StoreError } {
+        ivkit.core.validate_package_id(id) catch {
             err => fail StoreError.InvalidEntry(std.text.show(err))
         }
-        let key = ivpkg.core.package_key(id)
+        let key = ivkit.core.package_key(id)
         std.sync.Shared.with_mutex(handle) { mut st =>
             let .Some(found) = st.entries.get_cloned(key) else {
                 fail StoreError.NotFound(move key)
@@ -152,9 +152,9 @@ pub layer Store.Memory(move handle: std.sync.Shared<std.sync.Mutex<MemoryState>>
         }
     }
 
-    fn list() -> Vec<ivpkg.core.PackageEntry> {
+    fn list() -> Vec<ivkit.core.PackageEntry> {
         std.sync.Shared.with_mutex(handle) { mut st =>
-            let out: Vec<ivpkg.core.PackageEntry> = []
+            let out: Vec<ivkit.core.PackageEntry> = []
             st.entries.for_each { _k, v =>
                 out.push(v.clone())
             }
@@ -162,10 +162,10 @@ pub layer Store.Memory(move handle: std.sync.Shared<std.sync.Mutex<MemoryState>>
         }
     }
 
-    fn list_by_repo(repo_slug: str) -> Vec<ivpkg.core.PackageEntry> {
+    fn list_by_repo(repo_slug: str) -> Vec<ivkit.core.PackageEntry> {
         let target = ascii_lower(repo_slug.trim())
         std.sync.Shared.with_mutex(handle) { mut st =>
-            let out: Vec<ivpkg.core.PackageEntry> = []
+            let out: Vec<ivkit.core.PackageEntry> = []
             st.entries.for_each { _k, v =>
                 if ascii_lower(v.repo_slug) == target {
                     out.push(v.clone())
@@ -175,10 +175,10 @@ pub layer Store.Memory(move handle: std.sync.Shared<std.sync.Mutex<MemoryState>>
         }
     }
 
-    fn search(query: str) -> Vec<ivpkg.core.PackageEntry> {
+    fn search(query: str) -> Vec<ivkit.core.PackageEntry> {
         let needle = ascii_lower(query.trim())
         std.sync.Shared.with_mutex(handle) { mut st =>
-            let out: Vec<ivpkg.core.PackageEntry> = []
+            let out: Vec<ivkit.core.PackageEntry> = []
             st.entries.for_each { _k, v =>
                 if entry_matches_query(v, needle) {
                     out.push(v.clone())

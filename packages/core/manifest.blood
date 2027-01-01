@@ -1,4 +1,4 @@
-namespace ivpkg.core
+namespace ivkit.core
 
 /// Strip `//` line comments outside double-quoted strings while preserving newlines.
 priv fn strip_comments(input: str) -> str fails { ManifestError } {

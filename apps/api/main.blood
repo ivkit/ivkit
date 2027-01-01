@@ -1,4 +1,4 @@
-namespace ivpkg.api
+namespace ivkit.api
 
 priv struct ApiResponse {
     status: u16 = 200
@@ -15,7 +15,7 @@ priv struct HealthPayload {
 
 @derive(Eq, Show, std.Json)
 priv struct PackageListPayload {
-    packages: Vec<ivpkg.core.PackageEntry>
+    packages: Vec<ivkit.core.PackageEntry>
     total: u64
     query: Option<str>
     repo: Option<str>
@@ -23,7 +23,7 @@ priv struct PackageListPayload {
 
 @derive(Eq, Show, std.Json)
 priv struct PackageDetailPayload {
-    package: ivpkg.core.PackageEntry
+    package: ivkit.core.PackageEntry
     dep_snippet: str
 }
 
@@ -163,7 +163,7 @@ priv fn split_target(target: str) -> Option<(str, str)> {
     }
 }
 
-priv fn route_request(method: str, target: str) -> ApiResponse needs { ivpkg.store.Store } {
+priv fn route_request(method: str, target: str) -> ApiResponse needs { ivkit.store.Store } {
     if method != "GET" {
         return error_response(405, "method_not_allowed", "only GET requests are supported")
     }
@@ -177,9 +177,9 @@ priv fn route_request(method: str, target: str) -> ApiResponse needs { ivpkg.sto
     if path == "/health" {
         let payload = HealthPayload {
             status: "ok"
-            service: "ivpkg-api"
+            service: "ivkit-api"
             version: "0.1.0"
-            packages_count: ivpkg.store.Store.count()
+            packages_count: ivkit.store.Store.count()
         }
         return json_response(200, std.json.encode(payload))
     }
@@ -189,12 +189,12 @@ priv fn route_request(method: str, target: str) -> ApiResponse needs { ivpkg.sto
             return error_response(400, "invalid_query", "malformed query string")
         }
         let entries = match (q_opt, repo_opt) {
-            (.None, .None) => ivpkg.store.Store.list()
-            (.Some(q), .None) => ivpkg.store.Store.search(q)
-            (.None, .Some(repo)) => ivpkg.store.Store.list_by_repo(repo)
+            (.None, .None) => ivkit.store.Store.list()
+            (.Some(q), .None) => ivkit.store.Store.search(q)
+            (.None, .Some(repo)) => ivkit.store.Store.list_by_repo(repo)
             (.Some(q), .Some(repo)) => {
-                let by_q = ivpkg.store.Store.search(q)
-                let filtered: Vec<ivpkg.core.PackageEntry> = []
+                let by_q = ivkit.store.Store.search(q)
+                let filtered: Vec<ivkit.core.PackageEntry> = []
                 for i in 0..by_q.len() {
                     let .Some(item) = by_q.get_cloned(i) else { continue }
                     if item.repo_slug == repo {
@@ -236,15 +236,15 @@ priv fn route_request(method: str, target: str) -> ApiResponse needs { ivpkg.sto
         let .Some(name) = slice_bytes(rest, pos + 1, rest.len()) else {
             return error_response(400, "invalid_package_id", "invalid package name segment")
         }
-        let id = ivpkg.core.PackageId { owner: move owner, name: move name }
-        ivpkg.core.validate_package_id(id) catch {
+        let id = ivkit.core.PackageId { owner: move owner, name: move name }
+        ivkit.core.validate_package_id(id) catch {
             err => return error_response(400, "invalid_package_id", std.text.show(err))
         }
-        let entry = ivpkg.store.Store.get(id) catch {
-            ivpkg.store.StoreError.NotFound(k) => return error_response(404, "not_found", "package not found: $k")
-            ivpkg.store.StoreError.InvalidEntry(msg) => return error_response(400, "invalid_package_id", msg)
+        let entry = ivkit.store.Store.get(id) catch {
+            ivkit.store.StoreError.NotFound(k) => return error_response(404, "not_found", "package not found: $k")
+            ivkit.store.StoreError.InvalidEntry(msg) => return error_response(400, "invalid_package_id", msg)
         }
-        let snippet = ivpkg.core.render_dep_snippet(entry) catch {
+        let snippet = ivkit.core.render_dep_snippet(entry) catch {
             err => return error_response(500, "render_failed", std.text.show(err))
         }
         let payload = PackageDetailPayload {
@@ -264,7 +264,7 @@ priv fn wire_response(move result: ApiResponse) -> http.Response {
         .with_header("Cache-Control", "no-store")
 }
 
-priv layer ApiHttpApp: http.App needs { ivpkg.store.Store } {
+priv layer ApiHttpApp: http.App needs { ivkit.store.Store } {
     fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict } {
         b.add(.Get, "/health", 0)?
         b.add(.Get, "/v1/packages", 1)?
@@ -302,7 +302,7 @@ priv fn parse_port() -> u16 needs { std.sys.Env } {
 }
 
 priv fn serve(port: u16)
-    needs { ivpkg.store.Store, std.sys.Net, std.sys.Poll, std.sys.Clock }
+    needs { ivkit.store.Store, std.sys.Net, std.sys.Poll, std.sys.Clock }
     fails { std.sys.IoError, http.RouteConflict } {
     let listener = std.sys.Net.listen(
         std.sys.SocketAddr.unspecified_v6(port),
@@ -325,20 +325,20 @@ priv fn serve(port: u16)
     }
 }
 
-/// Entry point for the `ivpkg-api` Railway HTTP service.
+/// Entry point for the `ivkit-api` Railway HTTP service.
 pub fn main() -> u8 {
     provide { std.sys.Host } {
         let port = parse_port()
-        let handle = std.sync.Shared.new_mutex(ivpkg.store.seed_memory_state())
-        provide { ivpkg.store.Store.Memory(move handle) } {
-            std.sys.Stdio.eprintln("ivpkg-api listening on port $port")
+        let handle = std.sync.Shared.new_mutex(ivkit.store.seed_memory_state())
+        provide { ivkit.store.Store.Memory(move handle) } {
+            std.sys.Stdio.eprintln("ivkit-api listening on port $port")
             serve(port) catch {
                 std.sys.IoError { .. } => {
-                    std.sys.Stdio.eprintln("ivpkg-api io error while binding or serving")
+                    std.sys.Stdio.eprintln("ivkit-api io error while binding or serving")
                     return 1u8
                 }
                 err => {
-                    std.sys.Stdio.eprintln("ivpkg-api route conflict: ${std.text.show(err)}")
+                    std.sys.Stdio.eprintln("ivkit-api route conflict: ${std.text.show(err)}")
                     return 1u8
                 }
             }

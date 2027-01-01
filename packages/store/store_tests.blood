@@ -1,4 +1,4 @@
-namespace ivpkg.store
+namespace ivkit.store
 
 test "seed memory store returns deterministic sorted packages and repo groups" {
     let handle = std.sync.Shared.new_mutex(seed_memory_state())
@@ -16,7 +16,7 @@ test "seed memory store returns deterministic sorted packages and repo groups" {
         let flatline_pkgs = Store.list_by_repo("ivkit/flatline")
         assert flatline_pkgs.len() == 2
 
-        let state_pkg = Store.get(ivpkg.core.PackageId { owner: "ivkit", name: "flatline.state" })?
+        let state_pkg = Store.get(ivkit.core.PackageId { owner: "ivkit", name: "flatline.state" })?
         assert state_pkg.source.path == .Some("packages/state")
         assert state_pkg.caps.len() == 0
     }
@@ -25,12 +25,12 @@ test "seed memory store returns deterministic sorted packages and repo groups" {
 test "upsert overwrites deterministically and rejects invalid entries" {
     let handle = std.sync.Shared.new_mutex(MemoryState.new())
     provide { Store.Memory(move handle) } {
-        let entry = ivpkg.core.PackageEntry {
-            id: ivpkg.core.PackageId { owner: "ivkit", name: "flatline.runner" }
+        let entry = ivkit.core.PackageEntry {
+            id: ivkit.core.PackageId { owner: "ivkit", name: "flatline.runner" }
             version: "0.1.0"
             summary: "Worker runtime"
             repo_slug: "ivkit/flatline"
-            source: ivpkg.core.GitSource {
+            source: ivkit.core.GitSource {
                 url: "https://github.com/ivkit/flatline.git"
                 git_ref: "v0.1.0"
                 path: .Some("packages/runner")
@@ -42,12 +42,12 @@ test "upsert overwrites deterministically and rejects invalid entries" {
         Store.upsert(entry)?
         assert Store.count() == 1
 
-        let updated = ivpkg.core.PackageEntry {
-            id: ivpkg.core.PackageId { owner: "ivkit", name: "flatline.runner" }
+        let updated = ivkit.core.PackageEntry {
+            id: ivkit.core.PackageId { owner: "ivkit", name: "flatline.runner" }
             version: "0.1.1"
             summary: "Updated worker runtime"
             repo_slug: "ivkit/flatline"
-            source: ivpkg.core.GitSource {
+            source: ivkit.core.GitSource {
                 url: "https://github.com/ivkit/flatline.git"
                 git_ref: "v0.1.1"
                 path: .Some("packages/runner")
@@ -58,15 +58,15 @@ test "upsert overwrites deterministically and rejects invalid entries" {
         }
         Store.upsert(updated)?
         assert Store.count() == 1
-        let fetched = Store.get(ivpkg.core.PackageId { owner: "ivkit", name: "flatline.runner" })?
+        let fetched = Store.get(ivkit.core.PackageId { owner: "ivkit", name: "flatline.runner" })?
         assert fetched.version == "0.1.1"
 
-        let invalid = ivpkg.core.PackageEntry {
-            id: ivpkg.core.PackageId { owner: "ivkit", name: "../escape" }
+        let invalid = ivkit.core.PackageEntry {
+            id: ivkit.core.PackageId { owner: "ivkit", name: "../escape" }
             version: "0.1.0"
             summary: "Invalid"
             repo_slug: "ivkit/flatline"
-            source: ivpkg.core.GitSource {
+            source: ivkit.core.GitSource {
                 url: "https://github.com/ivkit/flatline.git"
                 git_ref: "v0.1.0"
                 path: .None

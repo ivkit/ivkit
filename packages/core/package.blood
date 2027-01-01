@@ -1,5 +1,5 @@
 Package {
-    name: "ivpkg.core"
+    name: "ivkit.core"
     version: "0.1.0"
     caps: []
     test_caps: []

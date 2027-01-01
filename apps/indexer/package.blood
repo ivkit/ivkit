@@ -1,12 +1,12 @@
 Package {
-    name: "ivpkg.indexer"
+    name: "ivkit.indexer"
     version: "0.1.0"
-    entry: "ivpkg.indexer.main"
+    entry: "ivkit.indexer.main"
     caps: [.Env, .Stdio]
     test_caps: []
     deps: [
-        Dep { name: "ivpkg.core", source: .Path { path: "../../packages/core" } }
-        Dep { name: "ivpkg.store", source: .Path { path: "../../packages/store" } }
+        Dep { name: "ivkit.core", source: .Path { path: "../../packages/core" } }
+        Dep { name: "ivkit.store", source: .Path { path: "../../packages/store" } }
     ]
     test_deps: []
 }

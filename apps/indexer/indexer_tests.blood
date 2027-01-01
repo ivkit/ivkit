@@ -1,18 +1,18 @@
-namespace ivpkg.indexer
+namespace ivkit.indexer
 
 test "sync_candidates indexes valid builtin candidates and honors dry_run" {
-    let handle = std.sync.Shared.new_mutex(ivpkg.store.MemoryState.new())
-    provide { ivpkg.store.Store.Memory(move handle) } {
+    let handle = std.sync.Shared.new_mutex(ivkit.store.MemoryState.new())
+    provide { ivkit.store.Store.Memory(move handle) } {
         let dry_report = sync_candidates(builtin_candidates(), true)
         assert dry_report.scanned == 3
         assert dry_report.indexed == 3
         assert dry_report.failed == 0
-        assert ivpkg.store.Store.count() == 0
+        assert ivkit.store.Store.count() == 0
 
         let live_report = sync_candidates(builtin_candidates(), false)
         assert live_report.indexed == 3
-        assert ivpkg.store.Store.count() == 3
-        let wf = ivpkg.store.Store.get(ivpkg.core.PackageId { owner: "ivkit", name: "flatline.workflow" })?
+        assert ivkit.store.Store.count() == 3
+        let wf = ivkit.store.Store.get(ivkit.core.PackageId { owner: "ivkit", name: "flatline.workflow" })?
         assert wf.caps.len() == 1
     }
 }
@@ -44,14 +44,14 @@ test "sync_candidates records malformed manifests without aborting batch" {
             manifest_text: "Package { name: \"claret\", version: \"0.1.0\", caps: [] }"
         },
     ]
-    let handle = std.sync.Shared.new_mutex(ivpkg.store.MemoryState.new())
-    provide { ivpkg.store.Store.Memory(move handle) } {
+    let handle = std.sync.Shared.new_mutex(ivkit.store.MemoryState.new())
+    provide { ivkit.store.Store.Memory(move handle) } {
         let report = sync_candidates(candidates, false)
         assert report.scanned == 2
         assert report.indexed == 1
         assert report.failed == 1
         assert report.errors.len() == 1
-        assert ivpkg.store.Store.count() == 1
+        assert ivkit.store.Store.count() == 1
 
         let json_out = format_report(report, true)
         let decoded = std.json.decode<SyncReport>(json_out.trim())?

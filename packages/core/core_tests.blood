@@ -1,4 +1,4 @@
-namespace ivpkg.core
+namespace ivkit.core
 
 priv fn sample_entry(owner: str, name: str, subpath: Option<str>, caps: Vec<str>) -> PackageEntry {
     PackageEntry {

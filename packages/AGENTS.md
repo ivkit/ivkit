@@ -6,8 +6,8 @@ Pure Blood `0.0.28` libraries shared across `apps/api` and `apps/indexer`.
 
 | Directory | Name | Caps | Owns |
 | --- | --- | --- | --- |
-| `packages/core` | `ivpkg.core` | `[]` | `PackageId`, `GitSource`, `PackageEntry`, validation, `package.blood`/`workspace.blood` parser, `render_dep_snippet` |
-| `packages/store` | `ivpkg.store` | `[]` | `Store` service contract (`upsert`, `get`, `list`, `list_by_repo`, `search`, `count`), deterministic `Store.Memory` over `std.BTreeMap`, seed entries |
+| `packages/core` | `ivkit.core` | `[]` | `PackageId`, `GitSource`, `PackageEntry`, validation, `package.blood`/`workspace.blood` parser, `render_dep_snippet` |
+| `packages/store` | `ivkit.store` | `[]` | `Store` service contract (`upsert`, `get`, `list`, `list_by_repo`, `search`, `count`), deterministic `Store.Memory` over `std.BTreeMap`, seed entries |
 
 ## Invariants
 

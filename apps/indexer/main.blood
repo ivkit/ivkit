@@ -1,4 +1,4 @@
-namespace ivpkg.indexer
+namespace ivkit.indexer
 
 @derive(Copy, Eq, Show, cli.Command)
 priv struct IndexerCommand {
@@ -106,7 +106,7 @@ priv fn builtin_candidates() -> Vec<DiscoveryCandidate> {
     ]
 }
 
-priv fn sync_candidates(candidates: Vec<DiscoveryCandidate>, dry_run: bool) -> SyncReport needs { ivpkg.store.Store } {
+priv fn sync_candidates(candidates: Vec<DiscoveryCandidate>, dry_run: bool) -> SyncReport needs { ivkit.store.Store } {
     let packages: Vec<str> = []
     let errors: Vec<str> = []
     let indexed: u64 = 0
@@ -116,7 +116,7 @@ priv fn sync_candidates(candidates: Vec<DiscoveryCandidate>, dry_run: bool) -> S
         let .Some(cand) = candidates.get_cloned(i) else { continue }
         let resolved_toolchain = cand.toolchain.clone()
         if cand.workspace_text is .Some(ws_text) {
-            let ws = ivpkg.core.parse_workspace_blood(ws_text) catch {
+            let ws = ivkit.core.parse_workspace_blood(ws_text) catch {
                 err => {
                     failed += 1
                     errors.push("${cand.repo_slug}: workspace.blood ${std.text.show(err)}")
@@ -134,19 +134,19 @@ priv fn sync_candidates(candidates: Vec<DiscoveryCandidate>, dry_run: bool) -> S
                 resolved_toolchain = tc.clone()
             }
         }
-        let parsed = ivpkg.core.parse_package_blood(cand.manifest_text) catch {
+        let parsed = ivkit.core.parse_package_blood(cand.manifest_text) catch {
             err => {
                 failed += 1
                 errors.push("${cand.repo_slug}: ${std.text.show(err)}")
                 continue
             }
         }
-        let entry = ivpkg.core.PackageEntry {
-            id: ivpkg.core.PackageId { owner: cand.owner.clone(), name: parsed.name.clone() }
+        let entry = ivkit.core.PackageEntry {
+            id: ivkit.core.PackageId { owner: cand.owner.clone(), name: parsed.name.clone() }
             version: parsed.version.clone()
             summary: cand.summary.clone()
             repo_slug: cand.repo_slug.clone()
-            source: ivpkg.core.GitSource {
+            source: ivkit.core.GitSource {
                 url: cand.source_url.clone()
                 git_ref: cand.git_ref.clone()
                 path: cand.subpath.clone()
@@ -155,16 +155,16 @@ priv fn sync_candidates(candidates: Vec<DiscoveryCandidate>, dry_run: bool) -> S
             license: cand.license.clone()
             caps: parsed.caps.clone()
         }
-        ivpkg.core.validate_entry(entry) catch {
+        ivkit.core.validate_entry(entry) catch {
             err => {
                 failed += 1
                 errors.push("${cand.repo_slug}: ${std.text.show(err)}")
                 continue
             }
         }
-        let key = ivpkg.core.package_key(entry.id)
+        let key = ivkit.core.package_key(entry.id)
         if !dry_run {
-            ivpkg.store.Store.upsert(entry) catch {
+            ivkit.store.Store.upsert(entry) catch {
                 err => {
                     failed += 1
                     errors.push("$key: ${std.text.show(err)}")
@@ -193,23 +193,23 @@ priv fn format_report(report: SyncReport, as_json: bool) -> str {
     }
     let dry_label = if report.dry_run { "dry-run" } else { "commit" }
     let list = std.text.join(report.packages, ", ")
-    "ivpkg-indexer ($dry_label): scanned=${report.scanned} indexed=${report.indexed} failed=${report.failed} packages=[$list]\n"
+    "ivkit-indexer ($dry_label): scanned=${report.scanned} indexed=${report.indexed} failed=${report.failed} packages=[$list]\n"
 }
 
-/// Entry point for the `ivpkg-indexer` Railway Cron worker.
+/// Entry point for the `ivkit-indexer` Railway Cron worker.
 pub fn main() -> u8 {
     provide { std.sys.Host } {
-        let parsed = cli.parse_versioned<IndexerCommand>("ivpkg-indexer", "0.1.0", std.os.args()) catch {
+        let parsed = cli.parse_versioned<IndexerCommand>("ivkit-indexer", "0.1.0", std.os.args()) catch {
             u => return cli.report(move u)
         }
         let _ = parsed.once
-        let handle = std.sync.Shared.new_mutex(ivpkg.store.MemoryState.new())
-        provide { ivpkg.store.Store.Memory(move handle) } {
+        let handle = std.sync.Shared.new_mutex(ivkit.store.MemoryState.new())
+        provide { ivkit.store.Store.Memory(move handle) } {
             let report = sync_candidates(builtin_candidates(), parsed.dry_run)
             let output = format_report(report, parsed.json)
             std.sys.Stdio.write_out(std.bytes.of_str(output)) catch {
                 err => {
-                    std.sys.Stdio.eprintln("ivpkg-indexer io error: ${std.text.show(err)}")
+                    std.sys.Stdio.eprintln("ivkit-indexer io error: ${std.text.show(err)}")
                     return 1u8
                 }
             }

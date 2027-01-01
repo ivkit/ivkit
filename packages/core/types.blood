@@ -1,6 +1,6 @@
-namespace ivpkg.core
+namespace ivkit.core
 
-/// Canonical owner/package identifier for a Blood package in IVPkg.
+/// Canonical owner/package identifier for a Blood package in IVKit.
 @derive(Eq, Show, std.Json)
 pub struct PackageId {
     pub owner: str
@@ -44,7 +44,7 @@ pub struct ParsedWorkspace {
     pub toolchain: Option<str>
 }
 
-/// Typed validation and manifest parsing error for IVPkg core operations.
+/// Typed validation and manifest parsing error for IVKit core operations.
 @derive(Eq, Show)
 pub enum ManifestError {
     EmptyInput

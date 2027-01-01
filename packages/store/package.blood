@@ -1,10 +1,10 @@
 Package {
-    name: "ivpkg.store"
+    name: "ivkit.store"
     version: "0.1.0"
     caps: []
     test_caps: []
     deps: [
-        Dep { name: "ivpkg.core", source: .Path { path: "../core" } }
+        Dep { name: "ivkit.core", source: .Path { path: "../core" } }
     ]
     test_deps: []
 }
