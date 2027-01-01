@@ -3,7 +3,7 @@
 # Default CMD launches `ivkit-api` on PORT (default 8081).
 # Railway Cron service overrides startCommand to `/usr/local/bin/ivkit-indexer --once --json`.
 
-FROM ubuntu:24.04 AS builder
+FROM ubuntu:26.04 AS builder
 
 ARG BLOOD_VERSION=0.0.28
 ARG BLOOD_LINUX_ARM64_SHA256=657610f36a2c0b04148a651f2f1308f58ef304e11f2991a4b7e0ad2207db1bce
@@ -32,7 +32,7 @@ RUN blood pkg fetch \
     && blood --frozen build ivkit.api.main --release -o /out/ivkit-api \
     && blood --frozen build ivkit.indexer.main --release -o /out/ivkit-indexer
 
-FROM ubuntu:24.04 AS runtime
+FROM ubuntu:26.04 AS runtime
 
 ENV DEBIAN_FRONTEND=noninteractive
 ENV PORT=8081
