@@ -1,0 +1,6 @@
+[submodule "vendor/claret"]
+	path = vendor/claret
+	url = https://github.com/ivkit/claret.git
+[submodule "vendor/flatline"]
+	path = vendor/flatline
+	url = https://github.com/ivkit/flatline.git

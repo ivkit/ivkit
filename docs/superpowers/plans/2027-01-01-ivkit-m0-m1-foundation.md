@@ -117,8 +117,8 @@ Key exact values to apply:
 - `apiProxy.server.ts` & `catalog.server.ts`: read `env.IVKIT_API_URL` (replace `IVPKG_API_URL`), error copy referencing `ivkit-api`, internal dummy URL `http://ivkit.local`.
 - `Dockerfile.blood`: build `/out/ivkit-api` and `/out/ivkit-indexer`, install `ca-certificates curl` in `runtime` stage, create system user `ivkit`, default `CMD ["/usr/local/bin/ivkit-api"]`.
 - `railway.api.toml`, `railway.indexer.toml`, `railway.web.toml`: reference `/usr/local/bin/ivkit-api`, `/usr/local/bin/ivkit-indexer`, and `IVKIT_API_URL = "http://ivkit-api.railway.internal:8081"`.
-- `.github/workflows/ci.yml`: build `ivkit.api.main` / `ivkit.indexer.main`, tags `ivkit-web:ci` / `ivkit-blood:ci`.
-- `scripts/check-workspace.ts`: update `@ivpkg/web` message to `@ivkit/web`, and add check scanning non-archive tracked text files (excluding `docs/superpowers/**`) for accidental `\bivpkg\b` (case-insensitive) regressions.
+- `.github/workflows/ci.yml`: build `ivkit.api.main` / `ivkit.indexer.main`, tags `ivkit-web:ci` / `ivkit-blood:ci`, and add `submodules: recursive` on `actions/checkout` steps so `vendor/claret` and `vendor/flatline` git submodules check out in CI.
+- `scripts/check-workspace.ts`: update `@ivpkg/web` message to `@ivkit/web`, allow `.Path` dependencies resolving into `vendor/<submodule>/...` when `<resolved>/package.blood` exists with a matching `name:`, and add check scanning non-archive tracked text files (excluding `docs/superpowers/**` and `vendor/**`) for accidental `\bivpkg\b` (case-insensitive) regressions.
 - Update `AGENTS.md` (<= 6000 B), child `AGENTS.md` (<= 5000 B), `docs/`, `README.md`, `LICENSE-*` (`IVKit contributors`), and adapted `.agents/skills/*` to `IVKit` / `https://ivkit.sh` / `github.com/ivkit/ivkit`.
 
 - [ ] **Step 4: Run full offline verification gate**
@@ -157,7 +157,7 @@ git commit -m "refactor: unify branding, web workspace, Docker, Railway, and CI 
 Run: `gh auth status && gh repo view ivkit/ivkit`
 Expected: Authenticated for org `ivkit`; `ivkit/ivkit` not found (or if already created, skip creation and wire remote).
 
-- [ ] **Step 2: Create public `ivkit/ivkit` repo and push `main`**
+- [ ] **Step 2: Create public `ivkit/ivkit` repo and push current branch**
 
 Run:
 ```sh
@@ -166,12 +166,12 @@ gh repo create ivkit/ivkit --public \
   --homepage "https://ivkit.sh" \
   --source . --remote origin --push
 ```
-Expected: `https://github.com/ivkit/ivkit` created and `main` pushed cleanly.
+Expected: `https://github.com/ivkit/ivkit` created and current branch pushed cleanly.
 
 - [ ] **Step 3: Verify remote tracking and clean working tree**
 
 Run: `git remote -v && git status -sb`
-Expected: `origin` points to `github.com/ivkit/ivkit`, branch `main...origin/main`, clean tree.
+Expected: `origin` points to `github.com/ivkit/ivkit`, current branch tracks `origin/<branch>`, clean tree.
 
 ---
 
