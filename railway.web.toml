@@ -1,6 +1,6 @@
-# IVPkg VesselJS portal (`https://ivpkg.sh`; `ivpkg.dev` & `ivpkg.org` redirect here).
+# IVKit VesselJS portal (`https://ivkit.sh`; `ivkit.dev` & `ivkit.org` redirect here).
 # Set on this Railway service:
-#   IVPKG_API_URL = "http://ivpkg-api.railway.internal:8081"
+#   IVKIT_API_URL = "http://ivkit-api.railway.internal:8081"
 
 [build]
 builder = "DOCKERFILE"

@@ -3,7 +3,7 @@ import type { ErrorPageProps } from "vessel-react";
 export default function PageError({ data }: ErrorPageProps) {
   return (
     <section className="size site-error" role="alert">
-      <title>Page unavailable · ivpkg.sh</title>
+      <title>Page unavailable · ivkit.sh</title>
       <h1>This page is unavailable</h1>
       <p>
         The registry portal encountered an unexpected error. Try reloading in a

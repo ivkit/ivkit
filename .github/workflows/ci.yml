@@ -32,6 +32,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          submodules: recursive
 
       - name: Setup Bun 1.5
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
@@ -68,6 +69,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          submodules: recursive
 
       - name: Setup Blood toolchain and packages
         uses: ./.github/actions/setup-blood
@@ -91,9 +93,9 @@ jobs:
           set -eu
           out="$(mktemp -d)"
           trap 'rm -rf "$out"' EXIT
-          blood --frozen build ivpkg.api.main --release -o "$out/ivpkg-api"
-          blood --frozen build ivpkg.indexer.main --release -o "$out/ivpkg-indexer"
-          "$out/ivpkg-indexer" --once --dry-run --json
+          blood --frozen build ivkit.api.main --release -o "$out/ivkit-api"
+          blood --frozen build ivkit.indexer.main --release -o "$out/ivkit-indexer"
+          "$out/ivkit-indexer" --once --dry-run --json
 
   web-portal:
     name: VesselJS portal build & 0B JS budget
@@ -105,6 +107,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          submodules: recursive
 
       - name: Setup Bun 1.5
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
@@ -140,9 +143,10 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          submodules: recursive
 
       - name: Build web portal image
-        run: docker build -f Dockerfile -t ivpkg-web:ci .
+        run: docker build -f Dockerfile -t ivkit-web:ci .
 
       - name: Build Blood services image
-        run: docker build -f Dockerfile.blood -t ivpkg-blood:ci .
+        run: docker build -f Dockerfile.blood -t ivkit-blood:ci .

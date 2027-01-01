@@ -31,7 +31,7 @@ function jsonResponse(status: number, body: Record<string, unknown>): Response {
 export function resolveUpstreamOrigin(
   env: Record<string, string | undefined> = process.env,
 ): string | null {
-  const raw = env.IVPKG_API_URL?.trim();
+  const raw = env.IVKIT_API_URL?.trim();
   if (!raw) return null;
   let parsed: URL;
   try {
@@ -111,7 +111,7 @@ export function validateProxyTarget(
 }
 
 function sanitizeQueryString(rawUrl: string): { ok: true; query: string } | { ok: false } {
-  const url = new URL(rawUrl, "http://ivpkg.local");
+  const url = new URL(rawUrl, "http://ivkit.local");
   const out = new URLSearchParams();
   for (const key of ["q", "repo"] as const) {
     const val = url.searchParams.get(key);
@@ -186,7 +186,7 @@ export async function handleApiProxyRequest(
   if (!origin) {
     return jsonResponse(503, {
       code: "upstream_unconfigured",
-      error: "IVPKG_API_URL is not configured.",
+      error: "IVKIT_API_URL is not configured.",
     });
   }
 
@@ -217,7 +217,7 @@ export async function handleApiProxyRequest(
   } catch {
     return jsonResponse(502, {
       code: "upstream_unreachable",
-      error: "Failed to reach upstream ivpkg-api.",
+      error: "Failed to reach upstream ivkit-api.",
     });
   }
 

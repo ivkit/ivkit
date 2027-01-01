@@ -1,5 +1,5 @@
 {
-  "name": "ivpkg",
+  "name": "ivkit",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -10,9 +10,9 @@
   "scripts": {
     "check:workspace": "bun scripts/check-workspace.ts",
     "test:scripts": "bun test ./scripts/ ./apps/web/scripts/",
-    "dev:web": "bun --filter @ivpkg/web dev",
-    "check:web": "bun --filter @ivpkg/web check",
-    "build:web": "bun --filter @ivpkg/web build",
-    "explain:web": "bun --filter @ivpkg/web explain"
+    "dev:web": "bun --filter @ivkit/web dev",
+    "check:web": "bun --filter @ivkit/web check",
+    "build:web": "bun --filter @ivkit/web build",
+    "explain:web": "bun --filter @ivkit/web explain"
   }
 }

@@ -1,12 +1,12 @@
-# IVPkg native Blood HTTP API (`ivpkg-api`).
-# Reached internally by `ivpkg-web` at `http://ivpkg-api.railway.internal:8081`.
+# IVKit native Blood HTTP API (`ivkit-api`).
+# Reached internally by `ivkit-web` at `http://ivkit-api.railway.internal:8081`.
 
 [build]
 builder = "DOCKERFILE"
 dockerfilePath = "Dockerfile.blood"
 
 [deploy]
-startCommand = "/usr/local/bin/ivpkg-api"
+startCommand = "/usr/local/bin/ivkit-api"
 healthcheckPath = "/health"
 healthcheckTimeout = 30
 restartPolicyType = "ON_FAILURE"

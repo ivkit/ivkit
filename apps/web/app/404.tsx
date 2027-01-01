@@ -3,11 +3,11 @@ import type { ErrorPageProps } from "vessel-react";
 export default function NotFound({ data }: ErrorPageProps) {
   return (
     <section className="size site-error">
-      <title>Page not found · ivpkg.sh</title>
+      <title>Page not found · ivkit.sh</title>
       <h1>Page not found</h1>
       <p>
         Check the address or search the indexed Blood package catalog on{" "}
-        <code>ivpkg.sh</code>.
+        <code>ivkit.sh</code>.
       </p>
       <div className="links">
         <a className="btn btn-primary" href="/packages">

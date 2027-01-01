@@ -1,10 +1,10 @@
-# IVPkg scheduled repository discovery & manifest-sync worker (`ivpkg-indexer`).
+# IVKit scheduled repository discovery & manifest-sync worker (`ivkit-indexer`).
 
 [build]
 builder = "DOCKERFILE"
 dockerfilePath = "Dockerfile.blood"
 
 [deploy]
-startCommand = "/usr/local/bin/ivpkg-indexer --once --json"
+startCommand = "/usr/local/bin/ivkit-indexer --once --json"
 cronSchedule = "0 * * * *"
 restartPolicyType = "NEVER"

@@ -17,7 +17,7 @@ export default function HomePage({ data }: PageProps<typeof load>) {
   const { featured } = data;
   return (
     <>
-      <title>ivpkg.sh — Package Registry for Blood</title>
+      <title>ivkit.sh — Package Registry for Blood</title>
       <meta
         name="description"
         content="Package-first registry, capability inspector, and automated workspace discovery index for the Blood programming language."
@@ -28,7 +28,7 @@ export default function HomePage({ data }: PageProps<typeof load>) {
             <span className="eyebrow">Blood 0.0.28 · Package-first registry</span>
             <h1>Inspect every capability before a package enters your build.</h1>
             <p className="lead">
-              <strong>ivpkg.sh</strong> indexes installable <code>package.blood</code>{" "}
+              <strong>ivkit.sh</strong> indexes installable <code>package.blood</code>{" "}
               manifests across single-package repositories and multi-package Blood
               workspaces — surfacing declared <code>caps</code>, toolchain targets,
               and ready-to-paste <code>.Git</code> dependency snippets.
@@ -52,8 +52,8 @@ export default function HomePage({ data }: PageProps<typeof load>) {
               <a className="btn btn-ghost" href="/packages">
                 Browse all packages
               </a>
-              <a className="btn btn-ghost" href="https://ivkit.sh">
-                Explore ivkit.sh
+              <a className="btn btn-ghost" href="https://github.com/ivkit/ivkit">
+                View on GitHub
               </a>
             </div>
           </div>
@@ -83,7 +83,7 @@ export default function HomePage({ data }: PageProps<typeof load>) {
               <div>
                 <dt>Automated discovery</dt>
                 <dd>
-                  <code>ivpkg-indexer</code> parses <code>workspace.blood</code> and
+                  <code>ivkit-indexer</code> parses <code>workspace.blood</code> and
                   member <code>package.blood</code> files on schedule.
                 </dd>
               </div>
@@ -97,7 +97,7 @@ export default function HomePage({ data }: PageProps<typeof load>) {
           <div>
             <h2 id="featured-heading">Bootstrap IVKit packages</h2>
             <p>
-              Core libraries from <a href="https://ivkit.sh">ivkit.sh</a> indexed
+              Core libraries from <a href="https://github.com/ivkit">IVKit</a> indexed
               with exact Blood <code>0.0.28</code> manifests.
             </p>
           </div>

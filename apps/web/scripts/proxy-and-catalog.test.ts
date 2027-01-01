@@ -8,7 +8,7 @@ import { loadCatalog, renderDepSnippet, SEED_PACKAGES } from "../src/server/cata
 describe("apiProxy.server allowlist and security boundaries", () => {
   test("allows dotted Blood package names without false rejection", () => {
     expect(
-      validateProxyTarget("http://ivpkg.sh/api/v1/packages/ivkit/flatline.state", [
+      validateProxyTarget("http://ivkit.sh/api/v1/packages/ivkit/flatline.state", [
         "packages",
         "ivkit",
         "flatline.state",
@@ -21,7 +21,7 @@ describe("apiProxy.server allowlist and security boundaries", () => {
 
     expect(
       validateProxyTarget(
-        "http://ivpkg.sh/api/v1/packages/ivkit/flatline.workflow",
+        "http://ivkit.sh/api/v1/packages/ivkit/flatline.workflow",
         ["packages", "ivkit", "flatline.workflow"],
       ),
     ).toEqual({
@@ -33,13 +33,13 @@ describe("apiProxy.server allowlist and security boundaries", () => {
 
   test("rejects traversal, encoded slashes, null bytes, and disallowed routes", () => {
     const cases: Array<[string, string[]]> = [
-      ["http://ivpkg.sh/api/v1/packages/ivkit/..%2fsecret", ["packages", "ivkit", "../secret"]],
-      ["http://ivpkg.sh/api/v1/packages/ivkit/%2e%2e", ["packages", "ivkit", ".."]],
-      ["http://ivpkg.sh/api/v1/packages/ivkit/flatline..state", ["packages", "ivkit", "flatline..state"]],
-      ["http://ivpkg.sh/api/v1/packages/ivkit/a%5cb", ["packages", "ivkit", "a\\b"]],
-      ["http://ivpkg.sh/api/v1/packages/ivkit/a%00b", ["packages", "ivkit", "a\0b"]],
-      ["http://ivpkg.sh/api/v1/admin/reset", ["admin", "reset"]],
-      ["http://ivpkg.sh/api/v1/packages/ivkit/flatline/extra", ["packages", "ivkit", "flatline", "extra"]],
+      ["http://ivkit.sh/api/v1/packages/ivkit/..%2fsecret", ["packages", "ivkit", "../secret"]],
+      ["http://ivkit.sh/api/v1/packages/ivkit/%2e%2e", ["packages", "ivkit", ".."]],
+      ["http://ivkit.sh/api/v1/packages/ivkit/flatline..state", ["packages", "ivkit", "flatline..state"]],
+      ["http://ivkit.sh/api/v1/packages/ivkit/a%5cb", ["packages", "ivkit", "a\\b"]],
+      ["http://ivkit.sh/api/v1/packages/ivkit/a%00b", ["packages", "ivkit", "a\0b"]],
+      ["http://ivkit.sh/api/v1/admin/reset", ["admin", "reset"]],
+      ["http://ivkit.sh/api/v1/packages/ivkit/flatline/extra", ["packages", "ivkit", "flatline", "extra"]],
     ];
 
     for (const [url, segments] of cases) {
@@ -51,16 +51,16 @@ describe("apiProxy.server allowlist and security boundaries", () => {
     }
   });
 
-  test("rejects non-GET methods with 405 and returns 503 when IVPKG_API_URL is unset", async () => {
+  test("rejects non-GET methods with 405 and returns 503 when IVKIT_API_URL is unset", async () => {
     const postResp = await handleApiProxyRequest(
-      new Request("http://ivpkg.sh/api/v1/packages", { method: "POST" }),
+      new Request("http://ivkit.sh/api/v1/packages", { method: "POST" }),
       ["packages"],
       { env: {} },
     );
     expect(postResp.status).toBe(405);
 
     const unconfigured = await handleApiProxyRequest(
-      new Request("http://ivpkg.sh/api/v1/packages", { method: "GET" }),
+      new Request("http://ivkit.sh/api/v1/packages", { method: "GET" }),
       ["packages"],
       { env: {} },
     );
@@ -70,10 +70,10 @@ describe("apiProxy.server allowlist and security boundaries", () => {
   test("forwards allowlisted dotted package request and enforces response byte cap", async () => {
     let seenUrl = "";
     const okResp = await handleApiProxyRequest(
-      new Request("http://ivpkg.sh/api/v1/packages/ivkit/flatline.state"),
+      new Request("http://ivkit.sh/api/v1/packages/ivkit/flatline.state"),
       ["packages", "ivkit", "flatline.state"],
       {
-        env: { IVPKG_API_URL: "http://ivpkg-api.railway.internal:8081/" },
+        env: { IVKIT_API_URL: "http://ivkit-api.railway.internal:8081/" },
         fetchImpl: async (input) => {
           seenUrl = String(input);
           return new Response(JSON.stringify({ ok: true }), {
@@ -84,13 +84,13 @@ describe("apiProxy.server allowlist and security boundaries", () => {
       },
     );
     expect(okResp.status).toBe(200);
-    expect(seenUrl).toBe("http://ivpkg-api.railway.internal:8081/v1/packages/ivkit/flatline.state");
+    expect(seenUrl).toBe("http://ivkit-api.railway.internal:8081/v1/packages/ivkit/flatline.state");
 
     const hugeResp = await handleApiProxyRequest(
-      new Request("http://ivpkg.sh/api/v1/packages"),
+      new Request("http://ivkit.sh/api/v1/packages"),
       ["packages"],
       {
-        env: { IVPKG_API_URL: "http://ivpkg-api.railway.internal:8081" },
+        env: { IVKIT_API_URL: "http://ivkit-api.railway.internal:8081" },
         maxBytes: 16,
         fetchImpl: async () =>
           new Response("x".repeat(64), {
@@ -104,7 +104,7 @@ describe("apiProxy.server allowlist and security boundaries", () => {
 });
 
 describe("catalog.server local seed vs production fail-closed semantics", () => {
-  test("serves filtered seed entries when IVPKG_API_URL is unset", async () => {
+  test("serves filtered seed entries when IVKIT_API_URL is unset", async () => {
     const all = await loadCatalog({ env: {} });
     expect(all.ok).toBe(true);
     if (all.ok) {
@@ -119,9 +119,9 @@ describe("catalog.server local seed vs production fail-closed semantics", () => 
     }
   });
 
-  test("fails closed without seed fallback when IVPKG_API_URL is set and upstream fails", async () => {
+  test("fails closed without seed fallback when IVKIT_API_URL is set and upstream fails", async () => {
     const serverErr = await loadCatalog({
-      env: { IVPKG_API_URL: "http://ivpkg-api.railway.internal:8081" },
+      env: { IVKIT_API_URL: "http://ivkit-api.railway.internal:8081" },
       fetchImpl: async () => new Response("internal error", { status: 500 }),
     });
     expect(serverErr.ok).toBe(false);
@@ -130,7 +130,7 @@ describe("catalog.server local seed vs production fail-closed semantics", () => 
     }
 
     const netErr = await loadCatalog({
-      env: { IVPKG_API_URL: "http://ivpkg-api.railway.internal:8081" },
+      env: { IVKIT_API_URL: "http://ivkit-api.railway.internal:8081" },
       fetchImpl: async () => {
         throw new Error("ECONNREFUSED");
       },
@@ -141,9 +141,9 @@ describe("catalog.server local seed vs production fail-closed semantics", () => 
     }
   });
 
-  test("returns live API packages when IVPKG_API_URL succeeds and renders valid Dep snippets", async () => {
+  test("returns live API packages when IVKIT_API_URL succeeds and renders valid Dep snippets", async () => {
     const live = await loadCatalog({
-      env: { IVPKG_API_URL: "http://ivpkg-api.railway.internal:8081" },
+      env: { IVKIT_API_URL: "http://ivkit-api.railway.internal:8081" },
       fetchImpl: async () =>
         new Response(
           JSON.stringify({ packages: [SEED_PACKAGES[1]], total: 1 }),

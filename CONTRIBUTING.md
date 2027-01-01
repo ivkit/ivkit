@@ -1,6 +1,6 @@
-# Contributing to IVPkg
+# Contributing to IVKit
 
-IVPkg 0.1.0 targets **Blood `0.0.28`**, **Clang 16+**, and **Bun `1.5.0+`**.
+IVKit 0.1.0 targets **Blood `0.0.28`**, **Clang 16+**, and **Bun `1.5.0+`**.
 Run the baseline checks from the repository root:
 
 ```sh
@@ -16,10 +16,10 @@ BLOOD_NO_VERDICT_CACHE=1 blood --frozen test
 
 | Location | Purpose |
 | --- | --- |
-| [packages/](packages/) | Pure, reusable Blood libraries (`ivpkg.core`, `ivpkg.store`) with `caps: []`. |
-| [apps/api/](apps/api/) | Native Blood HTTP API (`ivpkg.api`) serving `/health` and `/v1/packages*` on Railway. |
-| [apps/indexer/](apps/indexer/) | Native Blood discovery & manifest-sync CLI (`ivpkg.indexer`) for Railway Cron. |
-| [apps/web/](apps/web/) | Zero-JS-budgeted VesselJS portal (`@ivpkg/web`) hosted at `https://ivpkg.sh`. |
+| [packages/](packages/) | Pure, reusable Blood libraries (`ivkit.core`, `ivkit.store`) with `caps: []`. |
+| [apps/api/](apps/api/) | Native Blood HTTP API (`ivkit.api`) serving `/health` and `/v1/packages*` on Railway. |
+| [apps/indexer/](apps/indexer/) | Native Blood discovery & manifest-sync CLI (`ivkit.indexer`) for Railway Cron. |
+| [apps/web/](apps/web/) | Zero-JS-budgeted VesselJS portal (`@ivkit/web`) hosted at `https://ivkit.sh`. |
 | [scripts/](scripts/) | Bun TypeScript workspace/architecture validators and POSIX shell helpers. |
 | [docs/](docs/) | Pure Markdown documentation only — see [docs/README.md](docs/README.md). |
 
@@ -40,7 +40,7 @@ blood --frozen check && blood --frozen lint && blood --frozen lint --dead
 BLOOD_NO_VERDICT_CACHE=1 blood --frozen test
 BLOOD_NO_VERDICT_CACHE=1 blood --frozen test --engine vm --seeds 0:100
 BLOOD_NO_VERDICT_CACHE=1 blood --frozen test --release --guard=underflow --skip-tag vm_only
-bun --filter @ivpkg/web check && bun --filter @ivpkg/web build
+bun --filter @ivkit/web check && bun --filter @ivkit/web build
 ```
 
 See [SECURITY.md](SECURITY.md) for private security disclosures. Contributions are dual-licensed under [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE).

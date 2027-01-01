@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
-# IVPkg Blood 0.0.28 native services container (`ivpkg-api` + `ivpkg-indexer`).
-# Default CMD launches `ivpkg-api` on PORT (default 8081).
-# Railway Cron service overrides startCommand to `/usr/local/bin/ivpkg-indexer --once --json`.
+# IVKit Blood 0.0.28 native services container (`ivkit-api` + `ivkit-indexer`).
+# Default CMD launches `ivkit-api` on PORT (default 8081).
+# Railway Cron service overrides startCommand to `/usr/local/bin/ivkit-indexer --once --json`.
 
 FROM ubuntu:24.04 AS builder
 
@@ -29,8 +29,8 @@ COPY apps/indexer/ apps/indexer/
 
 RUN blood pkg fetch \
     && mkdir -p /out \
-    && blood --frozen build ivpkg.api.main --release -o /out/ivpkg-api \
-    && blood --frozen build ivpkg.indexer.main --release -o /out/ivpkg-indexer
+    && blood --frozen build ivkit.api.main --release -o /out/ivkit-api \
+    && blood --frozen build ivkit.indexer.main --release -o /out/ivkit-indexer
 
 FROM ubuntu:24.04 AS runtime
 
@@ -38,15 +38,15 @@ ENV DEBIAN_FRONTEND=noninteractive
 ENV PORT=8081
 
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates \
+    && apt-get install -y --no-install-recommends ca-certificates curl \
     && rm -rf /var/lib/apt/lists/* \
-    && useradd --system --create-home --home-dir /home/ivpkg --shell /usr/sbin/nologin ivpkg
+    && useradd --system --create-home --home-dir /home/ivkit --shell /usr/sbin/nologin ivkit
 
-COPY --from=builder /out/ivpkg-api /usr/local/bin/ivpkg-api
-COPY --from=builder /out/ivpkg-indexer /usr/local/bin/ivpkg-indexer
+COPY --from=builder /out/ivkit-api /usr/local/bin/ivkit-api
+COPY --from=builder /out/ivkit-indexer /usr/local/bin/ivkit-indexer
 
-USER ivpkg
-WORKDIR /home/ivpkg
+USER ivkit
+WORKDIR /home/ivkit
 EXPOSE 8081
 
-CMD ["/usr/local/bin/ivpkg-api"]
+CMD ["/usr/local/bin/ivkit-api"]

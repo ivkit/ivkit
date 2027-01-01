@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-/** Architecture budget validator for IVPkg. */
+/** Architecture budget validator for IVKit. */
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, extname, join, relative, resolve } from "node:path";
 

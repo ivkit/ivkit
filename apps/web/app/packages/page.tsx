@@ -62,7 +62,7 @@ export async function load({ request }: LoadContext) {
 export default function PackagesPage({ data }: PageProps<typeof load>) {
   return (
     <section className="size catalog-page">
-      <title>Packages · ivpkg.sh</title>
+      <title>Packages · ivkit.sh</title>
       <header className="catalog-head">
         <div>
           <h1>Blood package catalog</h1>
@@ -102,7 +102,7 @@ export default function PackagesPage({ data }: PageProps<typeof load>) {
           <h2>Registry API unavailable</h2>
           <p>{data.error}</p>
           <p className="alert-meta">
-            Fail-closed mode is active because <code>IVPKG_API_URL</code> is
+            Fail-closed mode is active because <code>IVKIT_API_URL</code> is
             configured (HTTP {data.status}). Seed data is intentionally not
             substituted in production.
           </p>

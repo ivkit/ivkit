@@ -151,7 +151,7 @@ export async function loadCatalog(
   const repo = (options.repo ?? "").trim().slice(0, 128);
   const origin = resolveUpstreamOrigin(options.env);
 
-  // Local dev mode when IVPKG_API_URL is unset: render deterministic seed catalog.
+  // Local dev mode when IVKIT_API_URL is unset: render deterministic seed catalog.
   if (!origin) {
     const packages = filterSeedPackages(query, repo);
     return {

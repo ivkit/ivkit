@@ -1,11 +1,11 @@
 ---
 name: blood-engineering
-description: Use alongside the repository Blood skill to implement, test, verify, profile or review IVPkg Blood 0.0.28 code. Covers manifest parsing, stores, HTTP services, indexers, pkg/verify, pkg/schedule, linear types, service layers, crypto/TLS wiring and VM versus native execution.
+description: Use alongside the repository Blood skill to implement, test, verify, profile or review IVKit Blood 0.0.28 code. Covers manifest parsing, stores, HTTP services, indexers, pkg/verify, pkg/schedule, linear types, service layers, crypto/TLS wiring and VM versus native execution.
 ---
 
 # Blood 0.0.28 Engineering Playbook
 
-Read the [repository Blood skill](../blood/SKILL.md) alongside this playbook. Use [IVPkg's project instructions](../../../AGENTS.md) and [packages guide](../../../packages/AGENTS.md) for package boundaries, capability rules, and frozen build and test commands.
+Read the [repository Blood skill](../blood/SKILL.md) alongside this playbook. Use [IVKit's project instructions](../../../AGENTS.md) and [packages guide](../../../packages/AGENTS.md) for package boundaries, capability rules, and frozen build and test commands.
 
 **Authority rule:** Never guess Blood APIs from memory or other versions. When this guide and the installed `0.0.28` compiler disagree, the compiler, `.agents/skills/blood/{std,pkg}.sig`, `blood map --sig`, `blood show --docs`, and `blood guide <topic>` win.
 

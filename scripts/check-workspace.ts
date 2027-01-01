@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-/** Validate IVPkg's dual Blood + Bun workspace, Dockerfiles, Railway configs, docs, and architecture budgets. */
+/** Validate IVKit's dual Blood + Bun workspace, Dockerfiles, Railway configs, docs, and architecture budgets. */
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import {
@@ -8,7 +8,7 @@ import {
   loadArchitectureBudget,
 } from "./architecture-budget.ts";
 
-// Portable downstream consumer skills whose inline `.blood` examples describe consumer projects, not ivpkg internals.
+// Portable downstream consumer skills whose inline `.blood` examples describe consumer projects, not ivkit internals.
 const PORTABLE_SKILL_DIRS = new Set([
   "blood",
   "blood-state-machines",
@@ -255,7 +255,7 @@ export function checkWorkspace(root: string): WorkspaceCheckSummary {
     );
     requireCondition(
       field(manifest, "version") === portal.version,
-      `${folder} and @ivpkg/web versions differ`,
+      `${folder} and @ivkit/web versions differ`,
     );
     if (folder === "packages/core" || folder === "packages/store") {
       requireCondition(
@@ -271,15 +271,28 @@ export function checkWorkspace(root: string): WorkspaceCheckSummary {
     )) {
       const dep = m[1]!;
       const relPath = m[2]!;
+      const resolvedTarget = resolve(root, folder, relPath);
       const target = names.get(dep);
-      requireCondition(
-        Boolean(target) && resolve(root, folder, relPath) === resolve(root, target!),
-        `${folder} cannot resolve ${dep} via ${relPath}`,
-      );
-      requireCondition(
-        !(folder.startsWith("packages/") && target && target.startsWith("apps/")),
-        `Library ${folder} depends on application ${dep}`,
-      );
+      if (target && resolvedTarget === resolve(root, target)) {
+        requireCondition(
+          !(folder.startsWith("packages/") && target.startsWith("apps/")),
+          `Library ${folder} depends on application ${dep}`,
+        );
+      } else {
+        const relResolved = toPosix(relative(root, resolvedTarget));
+        const vendorManifestPath = join(resolvedTarget, "package.blood");
+        const inVendorSubmodule =
+          /^vendor\/[^/]+(?:\/.+)?$/.test(relResolved) &&
+          existsSync(vendorManifestPath) &&
+          statSync(vendorManifestPath).isFile();
+        const vendorName = inVendorSubmodule
+          ? field(readText(vendorManifestPath), "name")
+          : null;
+        requireCondition(
+          inVendorSubmodule && vendorName === dep,
+          `${folder} cannot resolve ${dep} via ${relPath}`,
+        );
+      }
     }
   }
 
@@ -360,6 +373,38 @@ export function checkWorkspace(root: string): WorkspaceCheckSummary {
       if (!rawPath || rawPath.startsWith("/")) continue;
       const target = resolve(dirname(guide), decodeURIComponent(rawPath));
       requireCondition(existsSync(target), `${relGuide} links to missing ${label}`);
+    }
+  }
+
+  // 7. Reject stray ivpkg branding outside historical specs, vendor submodules, and validator files
+  const brandSkipDirs = new Set([
+    ".git",
+    "node_modules",
+    ".vessel",
+    "vendor",
+    ".swarm",
+    ".swarm-worktrees",
+    ".superpowers",
+  ]);
+  const brandExcludeFiles = new Set([
+    "scripts/check-workspace.ts",
+    "scripts/check-workspace.test.ts",
+  ]);
+  const strayBrandPattern = new RegExp("ivpkg", "i");
+  for (const file of walkFiles(root, brandSkipDirs).sort()) {
+    const rel = toPosix(relative(root, file));
+    if (rel.startsWith("docs/superpowers/") || brandExcludeFiles.has(rel)) {
+      continue;
+    }
+    let text: string;
+    try {
+      text = readFileSync(file, "utf8");
+    } catch {
+      continue;
+    }
+    if (text.includes("\0")) continue;
+    if (strayBrandPattern.test(text)) {
+      errors.push(`Stray ivpkg brand reference found in ${rel}`);
     }
   }
 

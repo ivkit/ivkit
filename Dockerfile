@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
-# IVPkg VesselJS web portal (`@ivpkg/web`, https://ivpkg.sh).
+# IVKit VesselJS web portal (`@ivkit/web`, https://ivkit.sh).
 # Build from the repository root so Bun's workspace lockfile stays unified.
-# Set IVPKG_API_URL=http://ivpkg-api.railway.internal:8081 on Railway.
+# Set IVKIT_API_URL=http://ivkit-api.railway.internal:8081 on Railway.
 
 FROM oven/bun:1.5.0-slim AS web-builder
 
@@ -14,8 +14,8 @@ COPY apps/web/ ./apps/web/
 
 RUN bun run check:web \
     && bun run build:web \
-    && bun --filter @ivpkg/web explain -- / --json >/dev/null \
-    && bun --filter @ivpkg/web explain -- /packages --json >/dev/null
+    && bun --filter @ivkit/web explain -- / --json >/dev/null \
+    && bun --filter @ivkit/web explain -- /packages --json >/dev/null
 
 FROM oven/bun:1.5.0-slim AS runtime
 
