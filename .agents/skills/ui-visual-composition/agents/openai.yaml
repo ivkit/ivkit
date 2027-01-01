@@ -1,0 +1,4 @@
+interface:
+  display_name: "Visual composition"
+  short_description: "Tighten spacing, layout, type and visual hierarchy"
+  default_prompt: "Use $ui-visual-composition to check the reading order and spacing at desktop and phone widths, then fix the weak areas."

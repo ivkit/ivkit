@@ -1,0 +1,4 @@
+interface:
+  display_name: "Design systems"
+  short_description: "Keep tokens, breakpoints and common components consistent"
+  default_prompt: "Use $design-systems-frontend-architecture to compare the components across these routes and fix drift at its source."

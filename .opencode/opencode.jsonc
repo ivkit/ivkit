@@ -1,0 +1,14 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "default_agent": "build",
+  "watcher": {
+    "ignore": [
+      "build/**",
+      ".blood/**",
+      ".swarm/**",
+      ".swarm-worktrees/**",
+      "node_modules/**",
+      "apps/web/.vessel/**"
+    ]
+  }
+}

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Usability review"
+  short_description: "Check task flow, feedback and recovery from errors"
+  default_prompt: "Use $ux-usability-foundations to follow the main task through success and failure, then remove unnecessary friction."

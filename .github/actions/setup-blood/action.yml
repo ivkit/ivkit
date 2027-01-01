@@ -1,0 +1,138 @@
+name: Setup Blood toolchain and verified package cache
+description: Verify Clang/lld, restore or install the pinned Blood toolchain, and cache fetched Blood packages and optional compiled objects (never test verdicts).
+
+inputs:
+  blood-version:
+    description: Pinned Blood compiler version (must match workspace.blood)
+    required: true
+  macos-arm64-sha256:
+    description: Verified SHA-256 for macOS arm64 Blood archive
+    required: true
+  linux-arm64-sha256:
+    description: Verified SHA-256 for Linux arm64 Blood archive
+    required: true
+  linux-x86_64-sha256:
+    description: Verified SHA-256 for Linux x86_64 Blood archive
+    required: true
+  need-lld:
+    description: Require wasm-ld / lld in addition to Clang 16+
+    required: false
+    default: "false"
+  fetch-packages:
+    description: Restore and verify pinned packages via blood pkg fetch
+    required: false
+    default: "true"
+  cache-objs-scope:
+    description: Optional scope name to cache content-addressed compiled object files (~/.cache/blood/objs). Never caches workspace verdict databases (~/.cache/blood/v1/ws).
+    required: false
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - name: Resolve runner platform and verified digest
+      id: platform
+      shell: bash
+      env:
+        BLOOD_MACOS_ARM64_SHA256: ${{ inputs.macos-arm64-sha256 }}
+        BLOOD_LINUX_ARM64_SHA256: ${{ inputs.linux-arm64-sha256 }}
+        BLOOD_LINUX_X86_64_SHA256: ${{ inputs.linux-x86_64-sha256 }}
+      run: |
+        set -eu
+        case "$(uname -s)-$(uname -m)" in
+          Linux-x86_64) platform=linux-x86_64; sha="$BLOOD_LINUX_X86_64_SHA256" ;;
+          Linux-aarch64) platform=linux-arm64; sha="$BLOOD_LINUX_ARM64_SHA256" ;;
+          Darwin-arm64) platform=macos-arm64; sha="$BLOOD_MACOS_ARM64_SHA256" ;;
+          *) echo "Unsupported Blood runner: $(uname -s)-$(uname -m)" >&2; exit 1 ;;
+        esac
+        echo "platform=$platform" >> "$GITHUB_OUTPUT"
+        echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
+    - name: Verify Clang 16+ and optional lld
+      shell: bash
+      env:
+        NEED_LLD: ${{ inputs.need-lld }}
+      run: |
+        set -eu
+        if [ "$(uname -s)" = "Linux" ]; then
+          need_install=0
+          if ! command -v clang >/dev/null 2>&1; then
+            need_install=1
+          fi
+          if [ "$NEED_LLD" = "true" ] && ! command -v wasm-ld >/dev/null 2>&1; then
+            need_install=1
+          fi
+          if [ "$need_install" -eq 1 ]; then
+            sudo apt-get update
+            if [ "$NEED_LLD" = "true" ]; then
+              sudo apt-get install -y --no-install-recommends clang lld
+            else
+              sudo apt-get install -y --no-install-recommends clang
+            fi
+          fi
+        fi
+        clang --version
+        echo "BLOOD_CC=$(command -v clang)" >> "$GITHUB_ENV"
+        if [ "$NEED_LLD" = "true" ] && command -v wasm-ld >/dev/null 2>&1; then
+          wasm-ld --version
+          echo "BLOOD_WASM_LD=$(command -v wasm-ld)" >> "$GITHUB_ENV"
+        fi
+
+    - name: Restore verified Blood toolchain cache
+      id: blood-cache
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.local/blood
+        key: blood-toolchain-${{ runner.os }}-${{ runner.arch }}-${{ inputs.blood-version }}-${{ steps.platform.outputs.sha }}
+
+    - name: Install verified Blood toolchain
+      if: steps.blood-cache.outputs.cache-hit != 'true'
+      shell: bash
+      env:
+        BLOOD_VERSION: ${{ inputs.blood-version }}
+        BLOOD_PLATFORM: ${{ steps.platform.outputs.platform }}
+        BLOOD_SHA256: ${{ steps.platform.outputs.sha }}
+      run: |
+        set -eu
+        archive="blood-${BLOOD_VERSION}-${BLOOD_PLATFORM}.tar.gz"
+        url="https://github.com/anomalyco/blood/releases/download/v${BLOOD_VERSION}/${archive}"
+        tmp="$(mktemp -d)"
+        trap 'rm -rf "$tmp"' EXIT
+
+        curl -fsSL --retry 3 "$url" -o "$tmp/$archive"
+        printf '%s  %s\n' "$BLOOD_SHA256" "$tmp/$archive" | shasum -a 256 -c -
+
+        mkdir -p "$HOME/.local/blood"
+        tar -xzf "$tmp/$archive" -C "$HOME/.local/blood"
+        test -x "$HOME/.local/blood/blood"
+        test -s "$HOME/.local/blood/std-store/sysroot.k2"
+
+    - name: Activate Blood toolchain on PATH
+      shell: bash
+      run: |
+        set -eu
+        test -x "$HOME/.local/blood/blood"
+        test -s "$HOME/.local/blood/std-store/sysroot.k2"
+        echo "$HOME/.local/blood" >> "$GITHUB_PATH"
+        "$HOME/.local/blood/blood" --version
+
+    - name: Restore pinned Blood package cache
+      if: inputs.fetch-packages == 'true'
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.cache/blood/v1/pkgs
+        key: blood-pkgs-${{ runner.os }}-${{ runner.arch }}-${{ inputs.blood-version }}-${{ hashFiles('package.lock') }}
+
+    - name: Fetch and verify pinned packages and native archives
+      if: inputs.fetch-packages == 'true'
+      shell: bash
+      run: blood pkg fetch
+
+    - name: Restore content-addressed Blood object cache
+      if: inputs.cache-objs-scope != ''
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.cache/blood/objs
+        key: blood-objs-${{ runner.os }}-${{ runner.arch }}-${{ inputs.blood-version }}-${{ inputs.cache-objs-scope }}-${{ hashFiles('package.lock', 'packages/**/*.blood', 'apps/**/*.blood') }}
+        restore-keys: |
+          blood-objs-${{ runner.os }}-${{ runner.arch }}-${{ inputs.blood-version }}-${{ inputs.cache-objs-scope }}-

@@ -1,0 +1,3 @@
+interface:
+  display_name: "IVPkg · Blood Engineering"
+  short_description: "Implement, verify and review IVPkg with Blood 0.0.28"

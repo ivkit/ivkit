@@ -1,0 +1,3 @@
+interface:
+  display_name: "Flatline Review"
+  short_description: "Review state transitions and recovery evidence"

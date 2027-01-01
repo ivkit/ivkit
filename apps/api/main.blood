@@ -1,0 +1,348 @@
+namespace ivpkg.api
+
+priv struct ApiResponse {
+    status: u16 = 200
+    body: str = ""
+}
+
+@derive(Eq, Show, std.Json)
+priv struct HealthPayload {
+    status: str
+    service: str
+    version: str
+    packages_count: u64
+}
+
+@derive(Eq, Show, std.Json)
+priv struct PackageListPayload {
+    packages: Vec<ivpkg.core.PackageEntry>
+    total: u64
+    query: Option<str>
+    repo: Option<str>
+}
+
+@derive(Eq, Show, std.Json)
+priv struct PackageDetailPayload {
+    package: ivpkg.core.PackageEntry
+    dep_snippet: str
+}
+
+@derive(Eq, Show, std.Json)
+priv struct ApiErrorPayload {
+    error: str
+    code: str
+}
+
+priv fn json_response(status: u16, body: str) -> ApiResponse {
+    ApiResponse { status, body: body.clone() }
+}
+
+priv fn error_response(status: u16, code: str, message: str) -> ApiResponse {
+    let payload = ApiErrorPayload { error: message.clone(), code: code.clone() }
+    json_response(status, std.json.encode(payload))
+}
+
+priv fn slice_bytes(input: str, start: u64, end: u64) -> Option<str> {
+    if start > end || end > input.len() {
+        return .None
+    }
+    let out = std.bytes.Bytes.with_capacity(end - start)
+    for i in start..end {
+        out.push_byte(input.byte(i))
+    }
+    let .Ok(s) = try out.to_str() else { return .None }
+    .Some(move s)
+}
+
+priv fn hex_val(b: u8) -> Option<u8> {
+    if b >= 48 && b <= 57 {
+        return .Some(b - 48)
+    }
+    if b >= 65 && b <= 70 {
+        return .Some(b - 55)
+    }
+    if b >= 97 && b <= 102 {
+        return .Some(b - 87)
+    }
+    .None
+}
+
+priv fn decode_query_value(raw: str) -> Option<str> {
+    let n = raw.len()
+    let out = std.bytes.Bytes.with_capacity(n)
+    let i: u64 = 0
+    while i < n {
+        let b = raw.byte(i)
+        if b < 32 || b == 127 {
+            return .None
+        }
+        if b == 43 {
+            out.push_byte(32)
+            i += 1
+        } else if b == 37 {
+            if i + 2 >= n {
+                return .None
+            }
+            let .Some(hi) = hex_val(raw.byte(i + 1)) else { return .None }
+            let .Some(lo) = hex_val(raw.byte(i + 2)) else { return .None }
+            let decoded = hi * 16 + lo
+            if decoded < 32 || decoded == 127 {
+                return .None
+            }
+            out.push_byte(decoded)
+            i += 3
+        } else {
+            out.push_byte(b)
+            i += 1
+        }
+    }
+    let .Ok(s) = try out.to_str() else { return .None }
+    .Some(move s)
+}
+
+priv fn parse_query_params(raw_query: str) -> Option<(Option<str>, Option<str>)> {
+    let q_val: Option<str> = .None
+    let repo_val: Option<str> = .None
+    if raw_query.is_empty() {
+        return .Some((.None, .None))
+    }
+    let parts = raw_query.split("&")
+    for i in 0..parts.len() {
+        let .Some(part) = parts.get_cloned(i) else { continue }
+        if part.is_empty() {
+            continue
+        }
+        let eq_pos: Option<u64> = .None
+        for j in 0..part.len() {
+            if part.byte(j) == 61 {
+                eq_pos = .Some(j)
+                break
+            }
+        }
+        let .Some(pos) = eq_pos else { continue }
+        let .Some(key) = slice_bytes(part, 0, pos) else { return .None }
+        let .Some(raw_val) = slice_bytes(part, pos + 1, part.len()) else { return .None }
+        let .Some(decoded) = decode_query_value(raw_val) else { return .None }
+        if key == "q" && !decoded.is_empty() {
+            q_val = .Some(move decoded)
+        } else if key == "repo" && !decoded.is_empty() {
+            repo_val = .Some(move decoded)
+        }
+    }
+    .Some((move q_val, move repo_val))
+}
+
+priv fn has_unsafe_path_chars(path: str) -> bool {
+    if path.contains("..") {
+        return true
+    }
+    for i in 0..path.len() {
+        let b = path.byte(i)
+        if b < 32 || b == 127 || b == 37 || b == 92 {
+            return true
+        }
+    }
+    false
+}
+
+priv fn split_target(target: str) -> Option<(str, str)> {
+    let q_pos: Option<u64> = .None
+    for i in 0..target.len() {
+        if target.byte(i) == 63 {
+            q_pos = .Some(i)
+            break
+        }
+    }
+    match q_pos {
+        .Some(pos) => {
+            let .Some(path) = slice_bytes(target, 0, pos) else { return .None }
+            let .Some(query) = slice_bytes(target, pos + 1, target.len()) else { return .None }
+            .Some((move path, move query))
+        }
+        .None => .Some((target.clone(), ""))
+    }
+}
+
+priv fn route_request(method: str, target: str) -> ApiResponse needs { ivpkg.store.Store } {
+    if method != "GET" {
+        return error_response(405, "method_not_allowed", "only GET requests are supported")
+    }
+    let .Some((path, raw_query)) = split_target(target) else {
+        return error_response(400, "invalid_target", "malformed request target")
+    }
+    if has_unsafe_path_chars(path) {
+        return error_response(400, "invalid_path", "request path contains forbidden characters")
+    }
+
+    if path == "/health" {
+        let payload = HealthPayload {
+            status: "ok"
+            service: "ivpkg-api"
+            version: "0.1.0"
+            packages_count: ivpkg.store.Store.count()
+        }
+        return json_response(200, std.json.encode(payload))
+    }
+
+    if path == "/v1/packages" {
+        let .Some((q_opt, repo_opt)) = parse_query_params(raw_query) else {
+            return error_response(400, "invalid_query", "malformed query string")
+        }
+        let entries = match (q_opt, repo_opt) {
+            (.None, .None) => ivpkg.store.Store.list()
+            (.Some(q), .None) => ivpkg.store.Store.search(q)
+            (.None, .Some(repo)) => ivpkg.store.Store.list_by_repo(repo)
+            (.Some(q), .Some(repo)) => {
+                let by_q = ivpkg.store.Store.search(q)
+                let filtered: Vec<ivpkg.core.PackageEntry> = []
+                for i in 0..by_q.len() {
+                    let .Some(item) = by_q.get_cloned(i) else { continue }
+                    if item.repo_slug == repo {
+                        filtered.push(move item)
+                    }
+                }
+                filtered
+            }
+        }
+        let total = entries.len()
+        let payload = PackageListPayload {
+            packages: move entries
+            total
+            query: move q_opt
+            repo: move repo_opt
+        }
+        return json_response(200, std.json.encode(payload))
+    }
+
+    if path.starts_with("/v1/packages/") {
+        let .Some(rest) = slice_bytes(path, 13, path.len()) else {
+            return error_response(400, "invalid_path", "invalid package path")
+        }
+        let slash_pos: Option<u64> = .None
+        for i in 0..rest.len() {
+            if rest.byte(i) == 47 {
+                if slash_pos.is_some() {
+                    return error_response(400, "invalid_package_id", "expected /v1/packages/:owner/:name")
+                }
+                slash_pos = .Some(i)
+            }
+        }
+        let .Some(pos) = slash_pos else {
+            return error_response(400, "invalid_package_id", "expected /v1/packages/:owner/:name")
+        }
+        let .Some(owner) = slice_bytes(rest, 0, pos) else {
+            return error_response(400, "invalid_package_id", "invalid owner segment")
+        }
+        let .Some(name) = slice_bytes(rest, pos + 1, rest.len()) else {
+            return error_response(400, "invalid_package_id", "invalid package name segment")
+        }
+        let id = ivpkg.core.PackageId { owner: move owner, name: move name }
+        ivpkg.core.validate_package_id(id) catch {
+            err => return error_response(400, "invalid_package_id", std.text.show(err))
+        }
+        let entry = ivpkg.store.Store.get(id) catch {
+            ivpkg.store.StoreError.NotFound(k) => return error_response(404, "not_found", "package not found: $k")
+            ivpkg.store.StoreError.InvalidEntry(msg) => return error_response(400, "invalid_package_id", msg)
+        }
+        let snippet = ivpkg.core.render_dep_snippet(entry) catch {
+            err => return error_response(500, "render_failed", std.text.show(err))
+        }
+        let payload = PackageDetailPayload {
+            package: move entry
+            dep_snippet: move snippet
+        }
+        return json_response(200, std.json.encode(payload))
+    }
+
+    error_response(404, "not_found", "route not found")
+}
+
+priv fn wire_response(move result: ApiResponse) -> http.Response {
+    let ApiResponse { status, body } = move result
+    http.Response.text(status, move body)
+        .with_content_type("application/json")
+        .with_header("Cache-Control", "no-store")
+}
+
+priv layer ApiHttpApp: http.App needs { ivpkg.store.Store } {
+    fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict } {
+        b.add(.Get, "/health", 0)?
+        b.add(.Get, "/v1/packages", 1)?
+        b.add(.Get, "/v1/packages/*rest", 2)?
+        b.add(.Get, "/*path", 3)?
+    }
+
+    fn handle(mut req: http.Request) -> http.Response {
+        let method = match req.method() {
+            .Get => "GET"
+            _ => return wire_response(error_response(405, "method_not_allowed", "only GET requests are supported"))
+        }
+        let target = std.bytes.to_str(req.rx.view_span(req.head.target)) catch {
+            std.Malformed { .. } => return wire_response(error_response(400, "invalid_target", "invalid utf-8 target"))
+        }
+        wire_response(route_request(method, target))
+    }
+}
+
+priv fn parse_port() -> u16 needs { std.sys.Env } {
+    let .Some(raw) = std.sys.Env.var("PORT") else {
+        return 8081u16
+    }
+    if raw.is_empty() {
+        return 8081u16
+    }
+    let parsed = std.num.parse_u64(raw) catch {
+        std.Malformed { .. } => return 8081u16
+        std.Overflow { .. } => return 8081u16
+    }
+    if parsed == 0 || parsed > 65535 {
+        return 8081u16
+    }
+    parsed.to_u16()
+}
+
+priv fn serve(port: u16)
+    needs { ivpkg.store.Store, std.sys.Net, std.sys.Poll, std.sys.Clock }
+    fails { std.sys.IoError, http.RouteConflict } {
+    let listener = std.sys.Net.listen(
+        std.sys.SocketAddr.unspecified_v6(port),
+        std.sys.ListenOptions { v6_only: .Some(false) },
+    ) catch {
+        _ => http.listen_on(0, port)?
+    }
+    defer std.sys.Net.close_quiet(move listener)
+    let options = http.ServeOptions {
+        max_conns: 128
+        config: http.Config {
+            max_body: 4096
+            idle_ms: 5000
+            read_progress_ms: 3000
+            write_ms: 5000
+        }
+    }
+    provide { ApiHttpApp } {
+        http.serve_on(listener, options) { _ms => http.TickAction.Continue }?
+    }
+}
+
+/// Entry point for the `ivpkg-api` Railway HTTP service.
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        let port = parse_port()
+        let handle = std.sync.Shared.new_mutex(ivpkg.store.seed_memory_state())
+        provide { ivpkg.store.Store.Memory(move handle) } {
+            std.sys.Stdio.eprintln("ivpkg-api listening on port $port")
+            serve(port) catch {
+                std.sys.IoError { .. } => {
+                    std.sys.Stdio.eprintln("ivpkg-api io error while binding or serving")
+                    return 1u8
+                }
+                err => {
+                    std.sys.Stdio.eprintln("ivpkg-api route conflict: ${std.text.show(err)}")
+                    return 1u8
+                }
+            }
+        }
+        0u8
+    }
+}

@@ -1,0 +1,18 @@
+{
+  "name": "ivpkg",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "apps/web",
+    "packages/*"
+  ],
+  "scripts": {
+    "check:workspace": "bun scripts/check-workspace.ts",
+    "test:scripts": "bun test ./scripts/ ./apps/web/scripts/",
+    "dev:web": "bun --filter @ivpkg/web dev",
+    "check:web": "bun --filter @ivpkg/web check",
+    "build:web": "bun --filter @ivpkg/web build",
+    "explain:web": "bun --filter @ivpkg/web explain"
+  }
+}

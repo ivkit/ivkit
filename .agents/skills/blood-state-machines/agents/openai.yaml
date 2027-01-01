@@ -1,0 +1,3 @@
+interface:
+  display_name: "Blood state machines"
+  short_description: "Model event-driven branches and transitions in memory"

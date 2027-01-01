@@ -1,0 +1,169 @@
+namespace ivpkg.core
+
+priv fn sample_entry(owner: str, name: str, subpath: Option<str>, caps: Vec<str>) -> PackageEntry {
+    PackageEntry {
+        id: PackageId { owner: owner.clone(), name: name.clone() }
+        version: "0.1.0"
+        summary: "Sample package"
+        repo_slug: "$owner/flatline"
+        source: GitSource {
+            url: "https://github.com/$owner/flatline.git"
+            git_ref: "v0.1.0"
+            path: subpath.clone()
+        }
+        toolchain: "0.0.28"
+        license: "MIT OR Apache-2.0"
+        caps: caps.clone()
+    }
+}
+
+test "accepts dotted Blood package IDs" {
+    validate_package_id(PackageId { owner: "ivkit", name: "claret" })?
+    validate_package_id(PackageId { owner: "ivkit", name: "flatline.state" })?
+    validate_package_id(PackageId { owner: "ivkit", name: "flatline.workflow" })?
+    assert package_key(PackageId { owner: "ivkit", name: "flatline.state" }) == "ivkit/flatline.state"
+}
+
+test "rejects path traversal and encoded characters in package IDs and paths" {
+    let bad_names: Vec<str> = [
+        "",
+        ".",
+        "..",
+        "flatline..state",
+        ".leading",
+        "trailing.",
+        "a/b",
+        "a\\b",
+        "%2e%2e",
+        "flatline%2fstate",
+        "bad name",
+    ]
+    assert bad_names.len() == 11
+    for bad in bad_names {
+        let res = try validate_package_name(bad)
+        assert res.is_err()
+    }
+
+    let bad_paths: Vec<str> = [
+        "",
+        ".",
+        "..",
+        "../secret",
+        "packages/../core",
+        "/abs/path",
+        "packages/core/",
+        "packages//core",
+        "packages/%2e%2e/core",
+        "packages\\core",
+    ]
+    assert bad_paths.len() == 10
+    for bad in bad_paths {
+        let res = try validate_git_path(bad)
+        assert res.is_err()
+    }
+}
+
+test "parses full and minimal package.blood manifests" {
+    let full = """
+    // Package manifest comment with https://example.com
+    Package {
+        name: "flatline.workflow"
+        version: "0.1.1"
+        caps: [.Clock, .Scheduler]
+        deps: [
+            Dep { name: "flatline.state", source: .Path { path: "../state" } }
+        ]
+    }
+    """
+    let parsed = parse_package_blood(full)?
+    assert parsed.name == "flatline.workflow"
+    assert parsed.version == "0.1.1"
+    assert parsed.caps.len() == 2
+    assert parsed.caps.get_cloned(0) == .Some("Clock")
+    assert parsed.caps.get_cloned(1) == .Some("Scheduler")
+
+    let minimal = "Package { name: \"claret\" }"
+    let min_parsed = parse_package_blood(minimal)?
+    assert min_parsed.name == "claret"
+    assert min_parsed.version == "0.0.0"
+    assert min_parsed.caps.len() == 0
+}
+
+test "returns typed errors on malformed manifests without trapping" {
+    let empty_res = try parse_package_blood("   \n  ")
+    assert empty_res.is_err()
+
+    let missing_name = try parse_package_blood("Package { version: \"0.1.0\" }")
+    assert missing_name.is_err()
+
+    let unclosed_str = try parse_package_blood("Package { name: \"claret }")
+    assert unclosed_str.is_err()
+
+    let unclosed_caps = try parse_package_blood("Package { name: \"claret\", caps: [.Clock }")
+    assert unclosed_caps.is_err()
+
+    let unclosed_block = try parse_package_blood("Package { name: \"claret\"")
+    assert unclosed_block.is_err()
+}
+
+test "parses workspace.blood members and toolchain" {
+    let ws = """
+    Workspace {
+        members: [
+            "packages/core",
+            "packages/store"
+        ]
+        toolchain: "0.0.28"
+    }
+    """
+    let parsed = parse_workspace_blood(ws)?
+    assert parsed.toolchain == .Some("0.0.28")
+    assert parsed.members.len() == 2
+    assert parsed.members.get_cloned(0) == .Some("packages/core")
+
+    let bad_member = try parse_workspace_blood("Workspace { members: [\"../escape\"] }")
+    assert bad_member.is_err()
+}
+
+test "renders valid Blood Dep snippets with and without subpath and caps" {
+    let pure = sample_entry("ivkit", "claret", .None, [])
+    let snippet_pure = render_dep_snippet(pure)?
+    assert snippet_pure == "Dep { name: \"claret\", source: .Git { url: \"https://github.com/ivkit/flatline.git\", tag: \"v0.1.0\" } }"
+
+    let sub = sample_entry("ivkit", "flatline.workflow", .Some("packages/workflow"), ["Clock"])
+    let snippet_sub = render_dep_snippet(sub)?
+    assert snippet_sub == "Dep { name: \"flatline.workflow\", source: .Git { url: \"https://github.com/ivkit/flatline.git\", tag: \"v0.1.0\", path: \"packages/workflow\" }, caps: [.Clock] }"
+}
+
+test "verify property: parser and validator never accept traversal or trap on arbitrary ASCII" {
+    let proof = verify.check(verify.TrialOptions { trials: 100 }) { mut t =>
+        let raw = t.ascii(64)
+        let _ = try parse_package_blood(raw)
+        let _ = try parse_workspace_blood(raw)
+        let ok_name = (try validate_package_name(raw)).is_ok()
+        if ok_name {
+            if raw.contains("..") || raw.contains("/") || raw.contains("\\") || raw.contains("%") {
+                return false
+            }
+        }
+        let ok_path = (try validate_git_path(raw)).is_ok()
+        if ok_path {
+            if raw.starts_with("/") || raw.ends_with("/") || raw.contains("\\") || raw.contains("%") {
+                return false
+            }
+        }
+        true
+    }
+    proof.assert_ok()
+}
+
+test "seeded ascii fuzz never traps or accepts traversal" (seed: u64, mut t: std.Tape) {
+    let _ = seed
+    let raw = t.ascii(64)
+    let _ = try parse_package_blood(raw)
+    let _ = try parse_workspace_blood(raw)
+    let ok_name = (try validate_package_name(raw)).is_ok()
+    assert !ok_name || (!raw.contains("..") && !raw.contains("/") && !raw.contains("\\") && !raw.contains("%"))
+    let ok_path = (try validate_git_path(raw)).is_ok()
+    assert !ok_path || (!raw.starts_with("/") && !raw.ends_with("/") && !raw.contains("\\") && !raw.contains("%"))
+}

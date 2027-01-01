@@ -1,0 +1,13 @@
+Package {
+    name: "ivpkg.api"
+    version: "0.1.0"
+    entry: "ivpkg.api.main"
+    caps: [.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler, .Stdio]
+    test_caps: []
+    deps: [
+        Dep { name: "ivpkg.core", source: .Path { path: "../../packages/core" } }
+        Dep { name: "ivpkg.store", source: .Path { path: "../../packages/store" } }
+        Dep { name: "http", source: .Blood, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
+    ]
+    test_deps: []
+}

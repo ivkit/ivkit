@@ -1,0 +1,372 @@
+namespace ivpkg.core
+
+/// Strip `//` line comments outside double-quoted strings while preserving newlines.
+priv fn strip_comments(input: str) -> str fails { ManifestError } {
+    let n = input.len()
+    let out = std.bytes.Bytes.with_capacity(n)
+    let in_string = false
+    let escaped = false
+    let in_comment = false
+    let i: u64 = 0
+    while i < n {
+        let b = input.byte(i)
+        if in_comment {
+            if b == 10 {
+                in_comment = false
+                out.push_byte(10)
+            }
+            i += 1
+        } else if in_string {
+            out.push_byte(b)
+            if escaped {
+                escaped = false
+            } else if b == 92 {
+                escaped = true
+            } else if b == 34 {
+                in_string = false
+            }
+            i += 1
+        } else if b == 47 && i + 1 < n && input.byte(i + 1) == 47 {
+            in_comment = true
+            i += 2
+        } else {
+            if b == 34 {
+                in_string = true
+            }
+            out.push_byte(b)
+            i += 1
+        }
+    }
+    if in_string {
+        fail .MalformedSyntax("unterminated string literal")
+    }
+    out.to_str() catch {
+        std.Malformed { .. } => fail .MalformedSyntax("invalid utf-8 sequence")
+    }
+}
+
+priv fn skip_ws(input: str, start: u64) -> u64 {
+    let n = input.len()
+    let i = start
+    while i < n && is_whitespace_byte(input.byte(i)) {
+        i += 1
+    }
+    i
+}
+
+priv fn skip_ws_and_commas(input: str, start: u64) -> u64 {
+    let n = input.len()
+    let i = start
+    while i < n && (is_whitespace_byte(input.byte(i)) || input.byte(i) == 44) {
+        i += 1
+    }
+    i
+}
+
+priv fn parse_ident(input: str, start: u64) -> (str, u64) fails { ManifestError } {
+    let n = input.len()
+    if start >= n || !(is_ascii_alpha(input.byte(start)) || input.byte(start) == 95) {
+        fail .MalformedSyntax("expected identifier")
+    }
+    let i = start
+    while i < n && is_ident_byte(input.byte(i)) {
+        i += 1
+    }
+    let ident = slice_ascii(input, start, i)?
+    (ident, i)
+}
+
+priv fn parse_quoted_string(input: str, start: u64) -> (str, u64) fails { ManifestError } {
+    let n = input.len()
+    if start >= n || input.byte(start) != 34 {
+        fail .MalformedSyntax("expected string literal")
+    }
+    let out = std.bytes.Bytes.new()
+    let i = start + 1
+    while i < n {
+        let b = input.byte(i)
+        if b == 34 {
+            let value = out.to_str() catch {
+                std.Malformed { .. } => fail .MalformedSyntax("invalid utf-8 in string")
+            }
+            return (value, i + 1)
+        }
+        if b == 92 {
+            if i + 1 >= n {
+                fail .MalformedSyntax("unterminated escape sequence")
+            }
+            let next = input.byte(i + 1)
+            if next == 34 || next == 92 {
+                out.push_byte(next)
+            } else if next == 110 {
+                out.push_byte(10)
+            } else if next == 116 {
+                out.push_byte(9)
+            } else {
+                out.push_byte(next)
+            }
+            i += 2
+        } else {
+            out.push_byte(b)
+            i += 1
+        }
+    }
+    fail .MalformedSyntax("unterminated string literal")
+}
+
+priv fn parse_string_list(input: str, start: u64) -> (Vec<str>, u64) fails { ManifestError } {
+    let n = input.len()
+    if start >= n || input.byte(start) != 91 {
+        fail .MalformedSyntax("expected '['")
+    }
+    let items: Vec<str> = []
+    let i = skip_ws_and_commas(input, start + 1)
+    while i < n {
+        if input.byte(i) == 93 {
+            return (move items, i + 1)
+        }
+        let (value, next_i) = parse_quoted_string(input, i)?
+        items.push(move value)
+        i = skip_ws_and_commas(input, next_i)
+    }
+    fail .MalformedSyntax("unterminated string list")
+}
+
+priv fn parse_cap_list(input: str, start: u64) -> (Vec<str>, u64) fails { ManifestError } {
+    let n = input.len()
+    if start >= n || input.byte(start) != 91 {
+        fail .MalformedSyntax("expected '[' for caps")
+    }
+    let caps: Vec<str> = []
+    let i = skip_ws_and_commas(input, start + 1)
+    while i < n {
+        if input.byte(i) == 93 {
+            return (move caps, i + 1)
+        }
+        if input.byte(i) != 46 {
+            fail .MalformedSyntax("expected capability variant starting with '.'")
+        }
+        let (cap, next_i) = parse_ident(input, i + 1)?
+        validate_capability(cap)?
+        caps.push(move cap)
+        i = skip_ws_and_commas(input, next_i)
+    }
+    fail .MalformedSyntax("unterminated capability list")
+}
+
+priv fn skip_balanced(input: str, start: u64, open: u8, close: u8) -> u64 fails { ManifestError } {
+    let n = input.len()
+    if start >= n || input.byte(start) != open {
+        fail .MalformedSyntax("expected opening delimiter")
+    }
+    let depth: u64 = 1
+    let i = start + 1
+    while i < n && depth > 0 {
+        let b = input.byte(i)
+        if b == 34 {
+            let (_, next_i) = parse_quoted_string(input, i)?
+            i = next_i
+        } else {
+            if b == open {
+                depth += 1
+            } else if b == close {
+                depth -= 1
+            }
+            i += 1
+        }
+    }
+    if depth != 0 {
+        fail .MalformedSyntax("unclosed block or list")
+    }
+    i
+}
+
+priv fn skip_value(input: str, start: u64) -> u64 fails { ManifestError } {
+    let n = input.len()
+    let i = skip_ws(input, start)
+    if i >= n {
+        fail .MalformedSyntax("missing field value")
+    }
+    let b = input.byte(i)
+    if b == 34 {
+        let (_, next_i) = parse_quoted_string(input, i)?
+        return next_i
+    }
+    if b == 91 {
+        return skip_balanced(input, i, 91, 93)?
+    }
+    if b == 123 {
+        return skip_balanced(input, i, 123, 125)?
+    }
+    while i < n {
+        let ch = input.byte(i)
+        if ch == 123 {
+            return skip_balanced(input, i, 123, 125)?
+        }
+        if ch == 91 {
+            return skip_balanced(input, i, 91, 93)?
+        }
+        if ch == 44 || ch == 10 || ch == 13 || ch == 125 {
+            return i
+        }
+        if ch == 34 {
+            let (_, next_i) = parse_quoted_string(input, i)?
+            i = next_i
+        } else {
+            i += 1
+        }
+    }
+    i
+}
+
+priv fn expect_block_header(clean: str, expected_name: str) -> u64 fails { ManifestError } {
+    let i = skip_ws(clean, 0)
+    if i >= clean.len() {
+        fail .EmptyInput
+    }
+    let (head, after_head) = parse_ident(clean, i)?
+    if head != expected_name {
+        fail .MalformedSyntax("expected $expected_name block, got $head")
+    }
+    let brace = skip_ws(clean, after_head)
+    if brace >= clean.len() || clean.byte(brace) != 123 {
+        fail .MalformedSyntax("expected '{' after $expected_name")
+    }
+    brace + 1
+}
+
+/// Parse a Blood `package.blood` manifest without trapping on malformed input.
+pub fn parse_package_blood(input: str) -> ParsedPackage fails { ManifestError } {
+    if input.trim().is_empty() {
+        fail .EmptyInput
+    }
+    let clean = strip_comments(input)?
+    let i = expect_block_header(clean, "Package")?
+    let n = clean.len()
+    let name: Option<str> = .None
+    let version = "0.0.0"
+    let entry: Option<str> = .None
+    let caps: Vec<str> = []
+    let closed = false
+
+    i = skip_ws_and_commas(clean, i)
+    while i < n {
+        if clean.byte(i) == 125 {
+            closed = true
+            break
+        }
+        let (field, after_field) = parse_ident(clean, i)?
+        let colon = skip_ws(clean, after_field)
+        if colon >= n || clean.byte(colon) != 58 {
+            fail .MalformedSyntax("expected ':' after field $field")
+        }
+        let val_start = skip_ws(clean, colon + 1)
+        if field == "name" {
+            let (v, next_i) = parse_quoted_string(clean, val_start)?
+            validate_package_name(v)?
+            name = .Some(move v)
+            i = skip_ws_and_commas(clean, next_i)
+        } else if field == "version" {
+            let (v, next_i) = parse_quoted_string(clean, val_start)?
+            validate_version(v)?
+            version = move v
+            i = skip_ws_and_commas(clean, next_i)
+        } else if field == "entry" {
+            let (v, next_i) = parse_quoted_string(clean, val_start)?
+            entry = .Some(move v)
+            i = skip_ws_and_commas(clean, next_i)
+        } else if field == "caps" {
+            let (parsed_caps, next_i) = parse_cap_list(clean, val_start)?
+            caps = move parsed_caps
+            i = skip_ws_and_commas(clean, next_i)
+        } else {
+            let next_i = skip_value(clean, val_start)?
+            i = skip_ws_and_commas(clean, next_i)
+        }
+    }
+
+    if !closed {
+        fail .MalformedSyntax("unclosed Package block")
+    }
+    let .Some(pkg_name) = name else {
+        fail .MissingField("name")
+    }
+    ParsedPackage {
+        name: move pkg_name
+        version: move version
+        entry: move entry
+        caps: move caps
+    }
+}
+
+/// Parse a Blood `workspace.blood` manifest without trapping on malformed input.
+pub fn parse_workspace_blood(input: str) -> ParsedWorkspace fails { ManifestError } {
+    if input.trim().is_empty() {
+        fail .EmptyInput
+    }
+    let clean = strip_comments(input)?
+    let i = expect_block_header(clean, "Workspace")?
+    let n = clean.len()
+    let members: Option<Vec<str>> = .None
+    let toolchain: Option<str> = .None
+    let closed = false
+
+    i = skip_ws_and_commas(clean, i)
+    while i < n {
+        if clean.byte(i) == 125 {
+            closed = true
+            break
+        }
+        let (field, after_field) = parse_ident(clean, i)?
+        let colon = skip_ws(clean, after_field)
+        if colon >= n || clean.byte(colon) != 58 {
+            fail .MalformedSyntax("expected ':' after field $field")
+        }
+        let val_start = skip_ws(clean, colon + 1)
+        if field == "members" {
+            let (parsed_members, next_i) = parse_string_list(clean, val_start)?
+            for member in parsed_members {
+                validate_git_path(member)?
+            }
+            members = .Some(move parsed_members)
+            i = skip_ws_and_commas(clean, next_i)
+        } else if field == "toolchain" {
+            let (v, next_i) = parse_quoted_string(clean, val_start)?
+            validate_version(v)?
+            toolchain = .Some(move v)
+            i = skip_ws_and_commas(clean, next_i)
+        } else {
+            let next_i = skip_value(clean, val_start)?
+            i = skip_ws_and_commas(clean, next_i)
+        }
+    }
+
+    if !closed {
+        fail .MalformedSyntax("unclosed Workspace block")
+    }
+    let .Some(found_members) = members else {
+        fail .MissingField("members")
+    }
+    ParsedWorkspace {
+        members: move found_members
+        toolchain: move toolchain
+    }
+}
+
+/// Render a copy-ready Blood `package.blood` `Dep` snippet for a validated `PackageEntry`.
+pub fn render_dep_snippet(entry: PackageEntry) -> str fails { ManifestError } {
+    validate_entry(entry)?
+    let caps_rendered = ""
+    if !entry.caps.is_empty() {
+        let cap_items: Vec<str> = []
+        for cap in entry.caps {
+            cap_items.push(".$cap")
+        }
+        let joined = std.text.join(cap_items, ", ")
+        caps_rendered = ", caps: [$joined]"
+    }
+    match entry.source.path {
+        .Some(subpath) => "Dep { name: \"${entry.id.name}\", source: .Git { url: \"${entry.source.url}\", tag: \"${entry.source.git_ref}\", path: \"$subpath\" }$caps_rendered }"
+        .None => "Dep { name: \"${entry.id.name}\", source: .Git { url: \"${entry.source.url}\", tag: \"${entry.source.git_ref}\" }$caps_rendered }"
+    }
+}

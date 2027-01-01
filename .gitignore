@@ -1,0 +1,10 @@
+/build/
+/.blood/
+/.swarm/
+/.swarm-worktrees/
+/node_modules/
+/apps/web/node_modules/
+/apps/web/.vessel/
+.env
+.env.*
+.DS_Store

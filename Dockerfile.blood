@@ -1,0 +1,52 @@
+# syntax=docker/dockerfile:1
+# IVPkg Blood 0.0.28 native services container (`ivpkg-api` + `ivpkg-indexer`).
+# Default CMD launches `ivpkg-api` on PORT (default 8081).
+# Railway Cron service overrides startCommand to `/usr/local/bin/ivpkg-indexer --once --json`.
+
+FROM ubuntu:24.04 AS builder
+
+ARG BLOOD_VERSION=0.0.28
+ARG BLOOD_LINUX_ARM64_SHA256=657610f36a2c0b04148a651f2f1308f58ef304e11f2991a4b7e0ad2207db1bce
+ARG BLOOD_LINUX_X86_64_SHA256=6722f48ec0407017595c0539682077132385607710f1657e3766884a6483365b
+
+ENV DEBIAN_FRONTEND=noninteractive
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates curl git clang tar gzip \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY scripts/install-blood-linux.sh /tmp/
+RUN sh /tmp/install-blood-linux.sh
+
+ENV PATH="/opt/blood:${PATH}"
+ENV BLOOD_CC="/usr/bin/clang"
+
+WORKDIR /src
+COPY workspace.blood package.lock blood-lint.json ./
+COPY packages/ packages/
+COPY apps/api/ apps/api/
+COPY apps/indexer/ apps/indexer/
+
+RUN blood pkg fetch \
+    && mkdir -p /out \
+    && blood --frozen build ivpkg.api.main --release -o /out/ivpkg-api \
+    && blood --frozen build ivpkg.indexer.main --release -o /out/ivpkg-indexer
+
+FROM ubuntu:24.04 AS runtime
+
+ENV DEBIAN_FRONTEND=noninteractive
+ENV PORT=8081
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates \
+    && rm -rf /var/lib/apt/lists/* \
+    && useradd --system --create-home --home-dir /home/ivpkg --shell /usr/sbin/nologin ivpkg
+
+COPY --from=builder /out/ivpkg-api /usr/local/bin/ivpkg-api
+COPY --from=builder /out/ivpkg-indexer /usr/local/bin/ivpkg-indexer
+
+USER ivpkg
+WORKDIR /home/ivpkg
+EXPOSE 8081
+
+CMD ["/usr/local/bin/ivpkg-api"]

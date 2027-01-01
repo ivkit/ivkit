@@ -1,0 +1,13 @@
+# IVPkg VesselJS portal (`https://ivpkg.sh`; `ivpkg.dev` & `ivpkg.org` redirect here).
+# Set on this Railway service:
+#   IVPKG_API_URL = "http://ivpkg-api.railway.internal:8081"
+
+[build]
+builder = "DOCKERFILE"
+dockerfilePath = "Dockerfile"
+
+[deploy]
+healthcheckPath = "/api/health"
+healthcheckTimeout = 30
+restartPolicyType = "ON_FAILURE"
+restartPolicyMaxRetries = 5

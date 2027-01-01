@@ -1,0 +1,101 @@
+namespace ivpkg.store
+
+test "seed memory store returns deterministic sorted packages and repo groups" {
+    let handle = std.sync.Shared.new_mutex(seed_memory_state())
+    provide { Store.Memory(move handle) } {
+        assert Store.count() == 3
+
+        let all = Store.list()
+        assert all.len() == 3
+        let .Some(first) = all.get_cloned(0) else {
+            assert false
+            return
+        }
+        assert first.id.name == "claret"
+
+        let flatline_pkgs = Store.list_by_repo("ivkit/flatline")
+        assert flatline_pkgs.len() == 2
+
+        let state_pkg = Store.get(ivpkg.core.PackageId { owner: "ivkit", name: "flatline.state" })?
+        assert state_pkg.source.path == .Some("packages/state")
+        assert state_pkg.caps.len() == 0
+    }
+}
+
+test "upsert overwrites deterministically and rejects invalid entries" {
+    let handle = std.sync.Shared.new_mutex(MemoryState.new())
+    provide { Store.Memory(move handle) } {
+        let entry = ivpkg.core.PackageEntry {
+            id: ivpkg.core.PackageId { owner: "ivkit", name: "flatline.runner" }
+            version: "0.1.0"
+            summary: "Worker runtime"
+            repo_slug: "ivkit/flatline"
+            source: ivpkg.core.GitSource {
+                url: "https://github.com/ivkit/flatline.git"
+                git_ref: "v0.1.0"
+                path: .Some("packages/runner")
+            }
+            toolchain: "0.0.28"
+            license: "MIT OR Apache-2.0"
+            caps: ["Clock", "Scheduler"]
+        }
+        Store.upsert(entry)?
+        assert Store.count() == 1
+
+        let updated = ivpkg.core.PackageEntry {
+            id: ivpkg.core.PackageId { owner: "ivkit", name: "flatline.runner" }
+            version: "0.1.1"
+            summary: "Updated worker runtime"
+            repo_slug: "ivkit/flatline"
+            source: ivpkg.core.GitSource {
+                url: "https://github.com/ivkit/flatline.git"
+                git_ref: "v0.1.1"
+                path: .Some("packages/runner")
+            }
+            toolchain: "0.0.28"
+            license: "MIT OR Apache-2.0"
+            caps: ["Clock", "Scheduler"]
+        }
+        Store.upsert(updated)?
+        assert Store.count() == 1
+        let fetched = Store.get(ivpkg.core.PackageId { owner: "ivkit", name: "flatline.runner" })?
+        assert fetched.version == "0.1.1"
+
+        let invalid = ivpkg.core.PackageEntry {
+            id: ivpkg.core.PackageId { owner: "ivkit", name: "../escape" }
+            version: "0.1.0"
+            summary: "Invalid"
+            repo_slug: "ivkit/flatline"
+            source: ivpkg.core.GitSource {
+                url: "https://github.com/ivkit/flatline.git"
+                git_ref: "v0.1.0"
+                path: .None
+            }
+            toolchain: "0.0.28"
+            license: "MIT"
+            caps: []
+        }
+        let err = try Store.upsert(invalid)
+        assert err.is_err()
+        assert Store.count() == 1
+    }
+}
+
+test "search matches case-insensitively across name, summary, repo, and caps" {
+    let handle = std.sync.Shared.new_mutex(seed_memory_state())
+    provide { Store.Memory(move handle) } {
+        let by_cap = Store.search("CLOCK")
+        assert by_cap.len() == 1
+        let .Some(wf) = by_cap.get_cloned(0) else {
+            assert false
+            return
+        }
+        assert wf.id.name == "flatline.workflow"
+
+        let by_summary = Store.search("ledger")
+        assert by_summary.len() == 1
+
+        let missing = Store.search("nonexistent-package")
+        assert missing.len() == 0
+    }
+}

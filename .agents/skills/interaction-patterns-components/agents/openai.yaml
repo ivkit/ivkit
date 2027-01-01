@@ -1,0 +1,4 @@
+interface:
+  display_name: "Interaction patterns"
+  short_description: "Refine control behaviour, states and user feedback"
+  default_prompt: "Use $interaction-patterns-components to check how this control responds to keyboard, pointer and touch input."

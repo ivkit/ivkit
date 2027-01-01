@@ -1,0 +1,4 @@
+interface:
+  display_name: "Remove generic UI patterns"
+  short_description: "Remove AI styling, empty copy and redundant controls"
+  default_prompt: "Use $frontend-design-deslop to review this page for AI-generated UI patterns and fix the ones obscuring its purpose."

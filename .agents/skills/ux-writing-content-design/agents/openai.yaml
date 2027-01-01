@@ -1,0 +1,4 @@
+interface:
+  display_name: "UX writing"
+  short_description: "Improve labels, actions, instructions and status messages"
+  default_prompt: "Use $ux-writing-content-design to make the interface copy concrete and preserve every technical qualification."

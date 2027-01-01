@@ -1,0 +1,4 @@
+interface:
+  display_name: "Accessible interfaces"
+  short_description: "Review focus, reflow, motion and accessible alternatives"
+  default_prompt: "Use $accessibility-inclusive-design to check the flow with a keyboard, zoomed text and reduced motion."

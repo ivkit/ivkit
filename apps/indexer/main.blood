@@ -1,0 +1,222 @@
+namespace ivpkg.indexer
+
+@derive(Copy, Eq, Show, cli.Command)
+priv struct IndexerCommand {
+    @cli.Command(long: "once", help: "Run one discovery and manifest sync pass and exit")
+    once: bool = false
+    @cli.Command(long: "dry-run", help: "Validate discovered manifests without mutating the store")
+    dry_run: bool = false
+    @cli.Command(long: "json", help: "Emit machine-readable JSON sync report")
+    json: bool = false
+}
+
+priv struct DiscoveryCandidate {
+    owner: str
+    repo_slug: str
+    source_url: str
+    git_ref: str
+    subpath: Option<str>
+    summary: str
+    toolchain: str
+    license: str
+    workspace_text: Option<str>
+    manifest_text: str
+}
+
+@derive(Eq, Show, std.Json)
+priv struct SyncReport {
+    mode: str
+    dry_run: bool
+    scanned: u64
+    indexed: u64
+    failed: u64
+    packages: Vec<str>
+    errors: Vec<str>
+}
+
+priv fn flatline_workspace_manifest() -> str {
+    """
+    Workspace {
+        members: [
+            "packages/state",
+            "packages/workflow"
+        ]
+        toolchain: "0.0.28"
+    }
+    """
+}
+
+priv fn builtin_candidates() -> Vec<DiscoveryCandidate> {
+    let flatline_ws = flatline_workspace_manifest()
+    [
+        DiscoveryCandidate {
+            owner: "ivkit"
+            repo_slug: "ivkit/claret"
+            source_url: "https://github.com/ivkit/claret.git"
+            git_ref: "main"
+            subpath: .None
+            summary: "Pure capability-free domain and financial ledger primitives in Blood."
+            toolchain: "0.0.28"
+            license: "MIT OR Apache-2.0"
+            workspace_text: .None
+            manifest_text: """
+            Package {
+                name: "claret"
+                version: "0.1.0"
+                caps: []
+            }
+            """
+        },
+        DiscoveryCandidate {
+            owner: "ivkit"
+            repo_slug: "ivkit/flatline"
+            source_url: "https://github.com/ivkit/flatline.git"
+            git_ref: "v0.1.1"
+            subpath: .Some("packages/state")
+            summary: "Pure deterministic state machines with exhaustive verification bridges."
+            toolchain: "0.0.28"
+            license: "MIT OR Apache-2.0"
+            workspace_text: .Some(flatline_ws.clone())
+            manifest_text: """
+            Package {
+                name: "flatline.state"
+                version: "0.1.1"
+                caps: []
+            }
+            """
+        },
+        DiscoveryCandidate {
+            owner: "ivkit"
+            repo_slug: "ivkit/flatline"
+            source_url: "https://github.com/ivkit/flatline.git"
+            git_ref: "v0.1.1"
+            subpath: .Some("packages/workflow")
+            summary: "Durable crash-resilient workflow execution and reconciliation kernel."
+            toolchain: "0.0.28"
+            license: "MIT OR Apache-2.0"
+            workspace_text: .Some(flatline_ws)
+            manifest_text: """
+            Package {
+                name: "flatline.workflow"
+                version: "0.1.1"
+                caps: [.Clock]
+            }
+            """
+        },
+    ]
+}
+
+priv fn sync_candidates(candidates: Vec<DiscoveryCandidate>, dry_run: bool) -> SyncReport needs { ivpkg.store.Store } {
+    let packages: Vec<str> = []
+    let errors: Vec<str> = []
+    let indexed: u64 = 0
+    let failed: u64 = 0
+
+    for i in 0..candidates.len() {
+        let .Some(cand) = candidates.get_cloned(i) else { continue }
+        let resolved_toolchain = cand.toolchain.clone()
+        if cand.workspace_text is .Some(ws_text) {
+            let ws = ivpkg.core.parse_workspace_blood(ws_text) catch {
+                err => {
+                    failed += 1
+                    errors.push("${cand.repo_slug}: workspace.blood ${std.text.show(err)}")
+                    continue
+                }
+            }
+            if cand.subpath is .Some(subpath) {
+                if !ws.members.contains(subpath) {
+                    failed += 1
+                    errors.push("${cand.repo_slug}: subpath $subpath missing from workspace.blood")
+                    continue
+                }
+            }
+            if ws.toolchain is .Some(tc) {
+                resolved_toolchain = tc.clone()
+            }
+        }
+        let parsed = ivpkg.core.parse_package_blood(cand.manifest_text) catch {
+            err => {
+                failed += 1
+                errors.push("${cand.repo_slug}: ${std.text.show(err)}")
+                continue
+            }
+        }
+        let entry = ivpkg.core.PackageEntry {
+            id: ivpkg.core.PackageId { owner: cand.owner.clone(), name: parsed.name.clone() }
+            version: parsed.version.clone()
+            summary: cand.summary.clone()
+            repo_slug: cand.repo_slug.clone()
+            source: ivpkg.core.GitSource {
+                url: cand.source_url.clone()
+                git_ref: cand.git_ref.clone()
+                path: cand.subpath.clone()
+            }
+            toolchain: move resolved_toolchain
+            license: cand.license.clone()
+            caps: parsed.caps.clone()
+        }
+        ivpkg.core.validate_entry(entry) catch {
+            err => {
+                failed += 1
+                errors.push("${cand.repo_slug}: ${std.text.show(err)}")
+                continue
+            }
+        }
+        let key = ivpkg.core.package_key(entry.id)
+        if !dry_run {
+            ivpkg.store.Store.upsert(entry) catch {
+                err => {
+                    failed += 1
+                    errors.push("$key: ${std.text.show(err)}")
+                    continue
+                }
+            }
+        }
+        indexed += 1
+        packages.push(move key)
+    }
+
+    SyncReport {
+        mode: "seed-manifest-sync"
+        dry_run
+        scanned: candidates.len()
+        indexed
+        failed
+        packages: move packages
+        errors: move errors
+    }
+}
+
+priv fn format_report(report: SyncReport, as_json: bool) -> str {
+    if as_json {
+        return "${std.json.encode(report)}\n"
+    }
+    let dry_label = if report.dry_run { "dry-run" } else { "commit" }
+    let list = std.text.join(report.packages, ", ")
+    "ivpkg-indexer ($dry_label): scanned=${report.scanned} indexed=${report.indexed} failed=${report.failed} packages=[$list]\n"
+}
+
+/// Entry point for the `ivpkg-indexer` Railway Cron worker.
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        let parsed = cli.parse_versioned<IndexerCommand>("ivpkg-indexer", "0.1.0", std.os.args()) catch {
+            u => return cli.report(move u)
+        }
+        let _ = parsed.once
+        let handle = std.sync.Shared.new_mutex(ivpkg.store.MemoryState.new())
+        provide { ivpkg.store.Store.Memory(move handle) } {
+            let report = sync_candidates(builtin_candidates(), parsed.dry_run)
+            let output = format_report(report, parsed.json)
+            std.sys.Stdio.write_out(std.bytes.of_str(output)) catch {
+                err => {
+                    std.sys.Stdio.eprintln("ivpkg-indexer io error: ${std.text.show(err)}")
+                    return 1u8
+                }
+            }
+            if report.failed > 0 {
+                return 1u8
+            }
+        }
+        0u8
+    }
+}

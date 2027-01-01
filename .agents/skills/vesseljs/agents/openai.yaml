@@ -1,0 +1,3 @@
+interface:
+  display_name: "IVPkg · VesselJS"
+  short_description: "Build, review and test the IVPkg VesselJS React portal"

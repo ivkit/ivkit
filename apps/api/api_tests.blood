@@ -1,0 +1,62 @@
+namespace ivpkg.api
+
+test "GET /health reports ok and seeded package count" {
+    let handle = std.sync.Shared.new_mutex(ivpkg.store.seed_memory_state())
+    provide { ivpkg.store.Store.Memory(move handle) } {
+        let resp = route_request("GET", "/health")
+        assert resp.status == 200u16
+        let parsed = std.json.decode<HealthPayload>(resp.body)?
+        assert parsed.status == "ok"
+        assert parsed.service == "ivpkg-api"
+        assert parsed.packages_count == 3
+    }
+}
+
+test "GET /v1/packages lists all and filters by q and repo" {
+    let handle = std.sync.Shared.new_mutex(ivpkg.store.seed_memory_state())
+    provide { ivpkg.store.Store.Memory(move handle) } {
+        let all_resp = route_request("GET", "/v1/packages")
+        assert all_resp.status == 200u16
+        let all = std.json.decode<PackageListPayload>(all_resp.body)?
+        assert all.total == 3
+
+        let q_resp = route_request("GET", "/v1/packages?q=workflow")
+        assert q_resp.status == 200u16
+        let by_q = std.json.decode<PackageListPayload>(q_resp.body)?
+        assert by_q.total == 1
+
+        let repo_resp = route_request("GET", "/v1/packages?repo=ivkit%2Fflatline")
+        assert repo_resp.status == 200u16
+        let by_repo = std.json.decode<PackageListPayload>(repo_resp.body)?
+        assert by_repo.total == 2
+    }
+}
+
+test "GET /v1/packages/:owner/:name handles dotted names, missing packages, traversal, and methods" {
+    let handle = std.sync.Shared.new_mutex(ivpkg.store.seed_memory_state())
+    provide { ivpkg.store.Store.Memory(move handle) } {
+        let dotted = route_request("GET", "/v1/packages/ivkit/flatline.state")
+        assert dotted.status == 200u16
+        let detail = std.json.decode<PackageDetailPayload>(dotted.body)?
+        assert detail.package.id.name == "flatline.state"
+        assert detail.dep_snippet.contains("packages/state")
+
+        let missing = route_request("GET", "/v1/packages/ivkit/unknown")
+        assert missing.status == 404u16
+
+        let trav1 = route_request("GET", "/v1/packages/ivkit/..%2fetc")
+        assert trav1.status == 400u16
+
+        let trav2 = route_request("GET", "/v1/packages/ivkit/flatline..state")
+        assert trav2.status == 400u16
+
+        let extra_seg = route_request("GET", "/v1/packages/ivkit/flatline/extra")
+        assert extra_seg.status == 400u16
+
+        let bad_method = route_request("POST", "/v1/packages")
+        assert bad_method.status == 405u16
+
+        let unknown_route = route_request("GET", "/v1/unknown")
+        assert unknown_route.status == 404u16
+    }
+}

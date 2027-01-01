@@ -1,0 +1,6 @@
+interface:
+  display_name: "Frontend Design"
+  short_description: "Give each interface a distinctive visual identity"
+  default_prompt: "Use $frontend-design to rethink this interface around its actual audience, content and purpose, then check the rendered result."
+policy:
+  allow_implicit_invocation: false

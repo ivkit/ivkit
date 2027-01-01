@@ -1,0 +1,17 @@
+.git
+.github
+.agents
+.gemini
+.opencode
+.superpowers
+.swarm
+.swarm-worktrees
+.blood
+build
+node_modules
+apps/web/node_modules
+apps/web/.vessel
+.env
+.env.*
+.DS_Store
+docs

@@ -1,0 +1,300 @@
+namespace ivpkg.core
+
+/// Canonical owner/package identifier for a Blood package in IVPkg.
+@derive(Eq, Show, std.Json)
+pub struct PackageId {
+    pub owner: str
+    pub name: str
+}
+
+/// Git repository location and optional workspace subpath for a Blood package.
+@derive(Eq, Show, std.Json)
+pub struct GitSource {
+    pub url: str
+    pub git_ref: str
+    pub path: Option<str>
+}
+
+/// Package-first registry entry describing one installable `package.blood`.
+@derive(Eq, Show, std.Json)
+pub struct PackageEntry {
+    pub id: PackageId
+    pub version: str
+    pub summary: str
+    pub repo_slug: str
+    pub source: GitSource
+    pub toolchain: str
+    pub license: str
+    pub caps: Vec<str>
+}
+
+/// Subset of fields extracted from a Blood `package.blood` manifest.
+@derive(Eq, Show)
+pub struct ParsedPackage {
+    pub name: str
+    pub version: str
+    pub entry: Option<str>
+    pub caps: Vec<str>
+}
+
+/// Subset of fields extracted from a Blood `workspace.blood` manifest.
+@derive(Eq, Show)
+pub struct ParsedWorkspace {
+    pub members: Vec<str>
+    pub toolchain: Option<str>
+}
+
+/// Typed validation and manifest parsing error for IVPkg core operations.
+@derive(Eq, Show)
+pub enum ManifestError {
+    EmptyInput
+    InvalidOwner(str)
+    InvalidPackageName(str)
+    InvalidRepoSlug(str)
+    InvalidVersion(str)
+    InvalidSourceUrl(str)
+    InvalidGitRef(str)
+    InvalidSubpath(str)
+    InvalidCapability(str)
+    MissingField(str)
+    MalformedSyntax(str)
+}
+
+/// Format the canonical storage key `"owner/name"` for a `PackageId`.
+pub fn package_key(id: PackageId) -> str {
+    "${id.owner}/${id.name}"
+}
+
+priv fn is_ascii_alpha(b: u8) -> bool {
+    (b >= 65 && b <= 90) || (b >= 97 && b <= 122)
+}
+
+priv fn is_ascii_digit(b: u8) -> bool {
+    b >= 48 && b <= 57
+}
+
+priv fn is_ascii_alnum(b: u8) -> bool {
+    is_ascii_alpha(b) || is_ascii_digit(b)
+}
+
+priv fn is_whitespace_byte(b: u8) -> bool {
+    b == 32 || b == 9 || b == 10 || b == 13
+}
+
+priv fn is_control_byte(b: u8) -> bool {
+    b < 32 || b == 127
+}
+
+priv fn is_ident_byte(b: u8) -> bool {
+    is_ascii_alnum(b) || b == 95
+}
+
+priv fn slice_ascii(input: str, start: u64, end: u64) -> str fails { ManifestError } {
+    if start > end || end > input.len() {
+        fail .MalformedSyntax("slice bounds out of range")
+    }
+    let out = std.bytes.Bytes.with_capacity(end - start)
+    for i in start..end {
+        out.push_byte(input.byte(i))
+    }
+    out.to_str() catch {
+        std.Malformed { .. } => fail .MalformedSyntax("invalid utf-8 sequence")
+    }
+}
+
+/// Validate a GitHub/registry owner segment (1-64 ASCII alphanumeric or hyphen chars).
+pub fn validate_owner(owner: str) fails { ManifestError } {
+    let n = owner.len()
+    if n == 0 || n > 64 {
+        fail .InvalidOwner(owner.clone())
+    }
+    if !is_ascii_alnum(owner.byte(0)) || !is_ascii_alnum(owner.byte(n - 1)) {
+        fail .InvalidOwner(owner.clone())
+    }
+    for i in 0..n {
+        let b = owner.byte(i)
+        if !(is_ascii_alnum(b) || b == 45) {
+            fail .InvalidOwner(owner.clone())
+        }
+    }
+}
+
+/// Validate a Blood package name, allowing dotted names like `flatline.state` while rejecting traversal.
+pub fn validate_package_name(name: str) fails { ManifestError } {
+    let n = name.len()
+    if n == 0 || n > 128 {
+        fail .InvalidPackageName(name.clone())
+    }
+    let seg_len: u64 = 0
+    let seg_start: u64 = 0
+    for i in 0..n {
+        let b = name.byte(i)
+        if b == 46 {
+            if seg_len == 0 {
+                fail .InvalidPackageName(name.clone())
+            }
+            if !is_ascii_alnum(name.byte(seg_start)) || !is_ascii_alnum(name.byte(i - 1)) {
+                fail .InvalidPackageName(name.clone())
+            }
+            seg_len = 0
+            seg_start = i + 1
+        } else if is_ascii_alnum(b) || b == 45 || b == 95 {
+            seg_len += 1
+        } else {
+            fail .InvalidPackageName(name.clone())
+        }
+    }
+    if seg_len == 0 {
+        fail .InvalidPackageName(name.clone())
+    }
+    if !is_ascii_alnum(name.byte(seg_start)) || !is_ascii_alnum(name.byte(n - 1)) {
+        fail .InvalidPackageName(name.clone())
+    }
+}
+
+/// Validate a full `PackageId`.
+pub fn validate_package_id(id: PackageId) fails { ManifestError } {
+    validate_owner(id.owner)?
+    validate_package_name(id.name)?
+}
+
+/// Validate a relative repository subpath (such as `packages/state`), rejecting traversal or absolute paths.
+pub fn validate_git_path(path: str) fails { ManifestError } {
+    let n = path.len()
+    if n == 0 || n > 256 {
+        fail .InvalidSubpath(path.clone())
+    }
+    if path.byte(0) == 47 || path.byte(n - 1) == 47 {
+        fail .InvalidSubpath(path.clone())
+    }
+    let seg_start: u64 = 0
+    for i in 0..=n {
+        let at_end = i == n
+        let is_sep = if at_end { true } else { path.byte(i) == 47 }
+        if is_sep {
+            let seg_len = i - seg_start
+            if seg_len == 0 {
+                fail .InvalidSubpath(path.clone())
+            }
+            if seg_len == 1 && path.byte(seg_start) == 46 {
+                fail .InvalidSubpath(path.clone())
+            }
+            if seg_len == 2 && path.byte(seg_start) == 46 && path.byte(seg_start + 1) == 46 {
+                fail .InvalidSubpath(path.clone())
+            }
+            seg_start = i + 1
+        } else {
+            let b = path.byte(i)
+            if !(is_ascii_alnum(b) || b == 45 || b == 95 || b == 46) {
+                fail .InvalidSubpath(path.clone())
+            }
+        }
+    }
+}
+
+/// Validate a `"owner/repo"` repository slug.
+pub fn validate_repo_slug(slug: str) fails { ManifestError } {
+    let n = slug.len()
+    if n == 0 || n > 165 {
+        fail .InvalidRepoSlug(slug.clone())
+    }
+    let slash_pos: Option<u64> = .None
+    for i in 0..n {
+        let b = slug.byte(i)
+        if b == 47 {
+            if slash_pos.is_some() {
+                fail .InvalidRepoSlug(slug.clone())
+            }
+            slash_pos = .Some(i)
+        } else if is_control_byte(b) || b == 37 || b == 92 {
+            fail .InvalidRepoSlug(slug.clone())
+        }
+    }
+    let .Some(pos) = slash_pos else {
+        fail .InvalidRepoSlug(slug.clone())
+    }
+    let owner = slice_ascii(slug, 0, pos) catch {
+        _ => fail .InvalidRepoSlug(slug.clone())
+    }
+    let repo = slice_ascii(slug, pos + 1, n) catch {
+        _ => fail .InvalidRepoSlug(slug.clone())
+    }
+    validate_owner(owner) catch {
+        _ => fail .InvalidRepoSlug(slug.clone())
+    }
+    if repo.is_empty() || repo.len() > 100 || repo == "." || repo == ".." || repo.contains("..") {
+        fail .InvalidRepoSlug(slug.clone())
+    }
+    for i in 0..repo.len() {
+        let b = repo.byte(i)
+        if !(is_ascii_alnum(b) || b == 45 || b == 95 || b == 46) {
+            fail .InvalidRepoSlug(slug.clone())
+        }
+    }
+}
+
+priv fn validate_version(version: str) fails { ManifestError } {
+    let n = version.len()
+    if n == 0 || n > 64 {
+        fail .InvalidVersion(version.clone())
+    }
+    for i in 0..n {
+        let b = version.byte(i)
+        if !(is_ascii_alnum(b) || b == 46 || b == 45 || b == 43) {
+            fail .InvalidVersion(version.clone())
+        }
+    }
+}
+
+priv fn validate_source_url(url: str) fails { ManifestError } {
+    let n = url.len()
+    if n < 12 || n > 256 || !url.starts_with("https://") {
+        fail .InvalidSourceUrl(url.clone())
+    }
+    for i in 0..n {
+        let b = url.byte(i)
+        if is_control_byte(b) || b == 32 || b == 34 || b == 92 {
+            fail .InvalidSourceUrl(url.clone())
+        }
+    }
+}
+
+priv fn validate_git_ref(git_ref: str) fails { ManifestError } {
+    let n = git_ref.len()
+    if n == 0 || n > 128 || git_ref.contains("..") {
+        fail .InvalidGitRef(git_ref.clone())
+    }
+    for i in 0..n {
+        let b = git_ref.byte(i)
+        if !(is_ascii_alnum(b) || b == 46 || b == 45 || b == 95 || b == 47) {
+            fail .InvalidGitRef(git_ref.clone())
+        }
+    }
+}
+
+priv fn validate_capability(cap: str) fails { ManifestError } {
+    let n = cap.len()
+    if n == 0 || n > 32 || !is_ascii_alpha(cap.byte(0)) {
+        fail .InvalidCapability(cap.clone())
+    }
+    for i in 0..n {
+        if !is_ident_byte(cap.byte(i)) {
+            fail .InvalidCapability(cap.clone())
+        }
+    }
+}
+
+/// Validate every field of a `PackageEntry` before storage or snippet rendering.
+pub fn validate_entry(entry: PackageEntry) fails { ManifestError } {
+    validate_package_id(entry.id)?
+    validate_version(entry.version)?
+    validate_repo_slug(entry.repo_slug)?
+    validate_source_url(entry.source.url)?
+    validate_git_ref(entry.source.git_ref)?
+    if entry.source.path is .Some(subpath) {
+        validate_git_path(subpath)?
+    }
+    for cap in entry.caps {
+        validate_capability(cap)?
+    }
+}

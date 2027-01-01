@@ -1,0 +1,10 @@
+# IVPkg scheduled repository discovery & manifest-sync worker (`ivpkg-indexer`).
+
+[build]
+builder = "DOCKERFILE"
+dockerfilePath = "Dockerfile.blood"
+
+[deploy]
+startCommand = "/usr/local/bin/ivpkg-indexer --once --json"
+cronSchedule = "0 * * * *"
+restartPolicyType = "NEVER"

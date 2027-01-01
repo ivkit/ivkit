@@ -1,0 +1,4 @@
+interface:
+  display_name: "Taste · Frontend Design"
+  short_description: "Explore distinctive layouts and check responsive designs"
+  default_prompt: "Use $design-taste-frontend to develop a distinctive interface from the brief and verify the result at desktop and phone widths."

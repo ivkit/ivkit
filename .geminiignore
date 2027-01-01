@@ -1,0 +1,7 @@
+build/
+.blood/
+.swarm/
+.swarm-worktrees/
+node_modules/
+apps/web/.vessel/
+.agents/skills/design-taste-frontend/

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Navigation and structure"
+  short_description: "Organise navigation, search results and page sections"
+  default_prompt: "Use $information-architecture-navigation to simplify how readers reach their destination and return to the previous view."

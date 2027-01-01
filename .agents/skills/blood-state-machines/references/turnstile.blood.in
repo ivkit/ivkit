@@ -1,0 +1,78 @@
+namespace modes
+
+@derive(Copy, Eq, Show)
+pub enum Gate { Locked, Unlocked, Alarmed }
+
+@derive(Copy, Eq, Show)
+pub enum Event { Coin, Push }
+
+@derive(Copy, Eq, Show)
+pub enum Command { Unlock, Lock, Alarm }
+
+@derive(Copy)
+pub struct Turnstile {}
+
+impl flatline.state.Machine<Gate, Event, Command> for Turnstile {
+    fn initial(_m: Turnstile) -> Gate { .Locked }
+
+    fn step(_m: Turnstile, gate: Gate, event: Event) -> flatline.state.Transition<Gate, Command> {
+        match gate {
+            .Locked => match event {
+                .Coin => flatline.state.accept(Gate.Unlocked, [Command.Unlock])
+                .Push => flatline.state.accept(Gate.Alarmed, [Command.Alarm])
+            }
+            .Unlocked => match event {
+                .Coin => flatline.state.ignore(gate, "Already unlocked")
+                .Push => flatline.state.accept(Gate.Locked, [Command.Lock])
+            }
+            .Alarmed => match event {
+                .Coin => flatline.state.accept(Gate.Unlocked, [Command.Unlock])
+                .Push => flatline.state.ignore(gate, "Alarm already raised")
+            }
+        }
+    }
+
+    fn events(_m: Turnstile, _gate: Gate, mut out: Vec<Event>) {
+        out.push(.Coin)
+        out.push(.Push)
+    }
+
+    fn event_name(_m: Turnstile, event: Event) -> str {
+        match event { .Coin => "coin", .Push => "push" }
+    }
+}
+
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let machine = Turnstile {}
+    let events: Vec<Event> = [.Coin, .Coin, .Push, .Push, .Push]
+    let trace = flatline.state.run_events(machine, machine.initial(), events)
+    for command in trace.commands {
+        std.sys.Stdio.write_out("$command\n")?
+    }
+}
+
+test "an extra coin buys no second passage" {
+    let machine = Turnstile {}
+    assert machine.initial() == Gate.Locked
+    let events: Vec<Event> = [.Coin, .Coin, .Push]
+    let trace = flatline.state.run_events(machine, machine.initial(), events)
+    assert trace.steps[1].transition.is_ignored()
+    assert trace.final_state == Gate.Locked
+    assert trace.commands.len() == 2
+    assert trace.commands[0] == Command.Unlock
+    assert trace.commands[1] == Command.Lock
+}
+
+test "locked pushes alarm once and a new coin rearms the alarm" {
+    let machine = Turnstile {}
+    let events: Vec<Event> = [.Push, .Push, .Coin, .Push, .Push, .Push]
+    let trace = flatline.state.run_events(machine, machine.initial(), events)
+    assert trace.steps[1].transition.is_ignored()
+    assert trace.steps[5].transition.is_ignored()
+    assert trace.final_state == Gate.Alarmed
+    assert trace.commands.len() == 4
+    assert trace.commands[0] == Command.Alarm
+    assert trace.commands[1] == Command.Unlock
+    assert trace.commands[2] == Command.Lock
+    assert trace.commands[3] == Command.Alarm
+}

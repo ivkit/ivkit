@@ -1,0 +1,37 @@
+{
+  "maxHandAuthoredLines": 600,
+  "singleSystemSpecimenMaxLines": 800,
+  "maxFlatCodeFilesPerDir": 20,
+  "maxBloodPackageDepth": 2,
+  "maxWebSrcDepth": 4,
+  "rootAgentsMaxBytes": 6000,
+  "childAgentsMaxBytes": 5000,
+  "codeExtensions": [
+    ".blood",
+    ".ts",
+    ".tsx",
+    ".mjs",
+    ".js",
+    ".sh",
+    ".css",
+    ".c",
+    ".h"
+  ],
+  "skipDirs": [
+    ".git",
+    "node_modules",
+    ".vessel",
+    "vendor",
+    ".swarm",
+    ".swarm-worktrees",
+    ".superpowers"
+  ],
+  "generatedGlobs": [],
+  "excludedGlobs": [
+    ".agents/skills/design-taste-frontend/**"
+  ],
+  "flatRegistryDirs": [],
+  "singleSystemSpecimens": [],
+  "legacyAllowlist": {},
+  "legacyDenseDirAllowlist": {}
+}

@@ -1,0 +1,148 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - '**'
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/') }}
+
+env:
+  BLOOD_VERSION: "0.0.28"
+  BLOOD_MACOS_ARM64_SHA256: "67037f4b13d6e8eacfd9f320dac2a02f9f6fe393263bed06d02ba281db2d9ee1"
+  BLOOD_LINUX_ARM64_SHA256: "657610f36a2c0b04148a651f2f1308f58ef304e11f2991a4b7e0ad2207db1bce"
+  BLOOD_LINUX_X86_64_SHA256: "6722f48ec0407017595c0539682077132385607710f1657e3766884a6483365b"
+
+jobs:
+  preflight:
+    name: Workspace, Blood lint & Bun unit tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Bun 1.5
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.5.0"
+
+      - name: Setup Blood toolchain and packages
+        uses: ./.github/actions/setup-blood
+        with:
+          blood-version: ${{ env.BLOOD_VERSION }}
+          macos-arm64-sha256: ${{ env.BLOOD_MACOS_ARM64_SHA256 }}
+          linux-arm64-sha256: ${{ env.BLOOD_LINUX_ARM64_SHA256 }}
+          linux-x86_64-sha256: ${{ env.BLOOD_LINUX_X86_64_SHA256 }}
+
+      - name: Install Bun workspace dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Validate workspace, Bun tests, Blood check & lint
+        run: |
+          set -eu
+          bun scripts/check-workspace.ts
+          bun test ./scripts/ ./apps/web/scripts/
+          blood --frozen check
+          blood --frozen lint
+          blood --frozen lint --dead
+
+  blood-tests:
+    name: Blood native, VM seeds, release guard & binaries
+    needs: preflight
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Blood toolchain and packages
+        uses: ./.github/actions/setup-blood
+        with:
+          blood-version: ${{ env.BLOOD_VERSION }}
+          macos-arm64-sha256: ${{ env.BLOOD_MACOS_ARM64_SHA256 }}
+          linux-arm64-sha256: ${{ env.BLOOD_LINUX_ARM64_SHA256 }}
+          linux-x86_64-sha256: ${{ env.BLOOD_LINUX_X86_64_SHA256 }}
+
+      - name: Run Blood native, VM seed, and guarded release test suites
+        env:
+          BLOOD_NO_VERDICT_CACHE: "1"
+        run: |
+          set -eu
+          blood --frozen test
+          blood --frozen test --engine vm --seeds 0:100
+          blood --frozen test --release --guard=underflow --skip-tag vm_only
+
+      - name: Build release binaries and smoke-run indexer
+        run: |
+          set -eu
+          out="$(mktemp -d)"
+          trap 'rm -rf "$out"' EXIT
+          blood --frozen build ivpkg.api.main --release -o "$out/ivpkg-api"
+          blood --frozen build ivpkg.indexer.main --release -o "$out/ivpkg-indexer"
+          "$out/ivpkg-indexer" --once --dry-run --json
+
+  web-portal:
+    name: VesselJS portal build & 0B JS budget
+    needs: preflight
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Bun 1.5
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.5.0"
+
+      - name: Install, check, build, and assert 0B client JS routes
+        run: |
+          set -eu
+          bun install --frozen-lockfile
+          bun run check:web
+          bun run build:web
+          bun --cwd apps/web run --silent explain -- / --json | bun -e '
+            const report = JSON.parse(await Bun.stdin.text());
+            if (report.build.browser.gzipBytes !== 0) {
+              throw new Error(`Expected 0B initial JS on /, got ${report.build.browser.gzipBytes}`);
+            }
+          '
+          bun --cwd apps/web run --silent explain -- /packages --json | bun -e '
+            const report = JSON.parse(await Bun.stdin.text());
+            if (report.build.browser.gzipBytes !== 0) {
+              throw new Error(`Expected 0B initial JS on /packages, got ${report.build.browser.gzipBytes}`);
+            }
+          '
+
+  containers:
+    name: Docker image builds
+    needs: preflight
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build web portal image
+        run: docker build -f Dockerfile -t ivpkg-web:ci .
+
+      - name: Build Blood services image
+        run: docker build -f Dockerfile.blood -t ivpkg-blood:ci .
