@@ -53,7 +53,7 @@ export const SEED_PACKAGES: readonly CatalogPackage[] = [
   {
     id: { owner: "ivkit", name: "claret" },
     version: "0.1.0",
-    summary: "Pure capability-free domain and financial ledger primitives in Blood.",
+    summary: "Native SurrealDB 4 toolkit for Blood: gRPC client, phantom-typed ORM, rollouts, and MCP server.",
     repo_slug: "ivkit/claret",
     source: {
       url: "https://github.com/ivkit/claret.git",

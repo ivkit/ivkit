@@ -73,7 +73,7 @@ pub fn seed_entries() -> Vec<ivpkg.core.PackageEntry> {
         ivpkg.core.PackageEntry {
             id: ivpkg.core.PackageId { owner: "ivkit", name: "claret" }
             version: "0.1.0"
-            summary: "Pure capability-free domain and financial ledger primitives in Blood."
+            summary: "Native SurrealDB 4 toolkit for Blood: gRPC client, phantom-typed ORM, rollouts, and MCP server."
             repo_slug: "ivkit/claret"
             source: ivpkg.core.GitSource {
                 url: "https://github.com/ivkit/claret.git"

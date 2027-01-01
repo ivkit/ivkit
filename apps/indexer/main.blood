@@ -55,7 +55,7 @@ priv fn builtin_candidates() -> Vec<DiscoveryCandidate> {
             source_url: "https://github.com/ivkit/claret.git"
             git_ref: "main"
             subpath: .None
-            summary: "Pure capability-free domain and financial ledger primitives in Blood."
+            summary: "Native SurrealDB 4 toolkit for Blood: gRPC client, phantom-typed ORM, rollouts, and MCP server."
             toolchain: "0.0.28"
             license: "MIT OR Apache-2.0"
             workspace_text: .None

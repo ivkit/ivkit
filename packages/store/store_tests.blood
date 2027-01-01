@@ -92,7 +92,7 @@ test "search matches case-insensitively across name, summary, repo, and caps" {
         }
         assert wf.id.name == "flatline.workflow"
 
-        let by_summary = Store.search("ledger")
+        let by_summary = Store.search("surrealdb")
         assert by_summary.len() == 1
 
         let missing = Store.search("nonexistent-package")
